@@ -4,40 +4,41 @@
 		:roles="meta.roles"
 		:loading="loading"
 		:error="error"
+		:fill="false"
 	>
 		<template #actions><ExportButtons :get-data="exportData" /></template>
 
 		<template #filters>
-			<div class="grid grid-cols-[repeat(auto-fit,minmax(170px,1fr))] items-end gap-3">
-				<TextField
-					id="owsts-from"
-					v-model="f.from_date"
-					label="From Date"
-					type="date"
-					reqd
-				/>
-				<TextField id="owsts-to" v-model="f.to_date" label="To Date" type="date" reqd />
-				<LinkField
-					id="owsts-from-wh"
-					v-model="f.from_warehouse"
-					label="From Warehouse"
-					doctype="Warehouse"
-				/>
-				<LinkField
-					id="owsts-to-wh"
-					v-model="f.to_warehouse"
-					label="To Warehouse"
-					doctype="Warehouse"
-				/>
-				<SelectField
-					id="owsts-status"
-					v-model="f.status"
-					label="Status"
-					:options="STATUSES"
-				/>
-				<div>
-					<button type="button" :class="GEN_BTN" @click="generate">Generate</button>
+			<div class="flex flex-wrap items-end gap-3">
+				<div class="grid flex-1 grid-cols-[repeat(auto-fit,minmax(170px,1fr))] items-end gap-3">
+					<TextField
+						id="owsts-from"
+						v-model="f.from_date"
+						label="From Date"
+						type="date"
+						reqd
+					/>
+					<TextField id="owsts-to" v-model="f.to_date" label="To Date" type="date" reqd />
+					<LinkField
+						id="owsts-from-wh"
+						v-model="f.from_warehouse"
+						label="From Warehouse"
+						doctype="Warehouse"
+					/>
+					<LinkField
+						id="owsts-to-wh"
+						v-model="f.to_warehouse"
+						label="To Warehouse"
+						doctype="Warehouse"
+					/>
+					<SelectField
+						id="owsts-status"
+						v-model="f.status"
+						label="Status"
+						:options="STATUSES"
+					/>
 				</div>
+				<button type="button" class="shrink-0" :class="GEN_BTN" @click="generate">Generate</button>
 			</div>
 			<QuickRanges :ranges="['today', 'week', 'month']" @pick="pickRange" />
 		</template>
@@ -49,6 +50,15 @@
       as on the Desk page; ReportTable has no grouping, so the same table
       style is drawn here. -->
 			<section class="overflow-hidden rounded-xl border border-gray-200 bg-white">
+				<div v-if="filterKey" class="flex items-center gap-2 border-b border-gray-100 px-4 py-2">
+					<button
+						type="button"
+						class="flex h-7 items-center gap-1.5 rounded-full bg-brand-50 px-2.5 text-xs font-semibold text-brand-800 ring-1 ring-brand-200 hover:bg-brand-100"
+						@click="filterKey = ''"
+					>
+						Discrepancies only <span aria-hidden="true">✕</span><span class="sr-only">Clear filter</span>
+					</button>
+				</div>
 				<p v-if="!rows.length" class="px-4 py-6 text-center text-sm text-gray-600">
 					No Stock Transfers found for this range.
 				</p>
@@ -249,12 +259,29 @@ function pickRange([from, to]) {
 	generate();
 }
 
-const totals = computed(() => {
-	const r = rows.value || [];
+function totalsOf(src) {
+	const r = src || [];
 	return {
 		dispatched: r.reduce((s, x) => s + flt(x.qty_dispatched), 0),
 		confirmed: r.reduce((s, x) => s + flt(x.qty_confirmed), 0),
 	};
+}
+// Cards always summarise the whole period; the table's own Total row
+// narrows to match whatever the Discrepancies filter is currently showing.
+const fullTotals = computed(() => totalsOf(rows.value));
+const totals = computed(() => totalsOf(filteredRows.value));
+
+const filterKey = ref("");
+function toggleFilter(key) {
+	filterKey.value = filterKey.value === key ? "" : key;
+}
+// Groups fold per stock_transfer, so filtering has to happen on the raw
+// per-item rows first (same discrepancy flag the card itself counts by).
+const filteredRows = computed(() => {
+	const r = rows.value;
+	if (!r || filterKey.value !== "discrepancies") return r;
+	const flagged = new Set(r.filter((x) => x.has_discrepancy).map((x) => x.stock_transfer));
+	return r.filter((x) => flagged.has(x.stock_transfer));
 });
 
 const cards = computed(() => {
@@ -263,16 +290,23 @@ const cards = computed(() => {
 		.size;
 	return [
 		{ label: "Total Transfers", value: new Set(r.map((x) => x.stock_transfer)).size },
-		{ label: "Qty Dispatched", value: totals.value.dispatched },
-		{ label: "Qty Confirmed", value: totals.value.confirmed },
-		{ label: "Discrepancies", value: discrepancies, tone: discrepancies ? "bad" : undefined },
+		{ label: "Qty Dispatched", value: fullTotals.value.dispatched },
+		{ label: "Qty Confirmed", value: fullTotals.value.confirmed },
+		{
+			label: "Discrepancies",
+			value: discrepancies,
+			tone: discrepancies ? "bad" : undefined,
+			click: discrepancies ? () => toggleFilter("discrepancies") : undefined,
+			active: filterKey.value === "discrepancies",
+			clickLabel: "View discrepancies",
+		},
 	];
 });
 
 // Rows arrive one per item line, in dispatch order; folded per transfer.
 const groups = computed(() => {
 	const map = new Map();
-	for (const row of rows.value || []) {
+	for (const row of filteredRows.value || []) {
 		if (!map.has(row.stock_transfer)) {
 			map.set(row.stock_transfer, {
 				...row,
@@ -316,8 +350,8 @@ function exportData() {
 		"",
 		"",
 		"",
-		totals.value.dispatched,
-		totals.value.confirmed,
+		fullTotals.value.dispatched,
+		fullTotals.value.confirmed,
 		"",
 	]);
 	return {

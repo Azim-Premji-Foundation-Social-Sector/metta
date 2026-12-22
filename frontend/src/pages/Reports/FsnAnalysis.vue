@@ -1,33 +1,38 @@
 <template>
-	<ReportShell title="FSN Analysis" :roles="meta.roles" :loading="loading" :error="error">
+	<ReportShell
+		title="FSN Analysis"
+		:roles="meta.roles"
+		:loading="loading"
+		:error="error"
+	>
 		<template #actions><ExportButtons :get-data="exportData" /></template>
 
 		<template #filters>
-			<div class="grid grid-cols-[repeat(auto-fit,minmax(170px,1fr))] items-end gap-3">
-				<TextField
-					id="fsn-from"
-					v-model="f.from_date"
-					label="From Date"
-					type="date"
-					reqd
-				/>
-				<TextField id="fsn-to" v-model="f.to_date" label="To Date" type="date" reqd />
-				<LinkField
-					id="fsn-wh"
-					v-model="f.warehouse"
-					label="Warehouse"
-					doctype="Warehouse"
-				/>
-				<LinkField id="fsn-item" v-model="f.item" label="Item" doctype="Item" />
-				<SelectField
-					id="fsn-type"
-					v-model="f.item_type"
-					label="Item Type"
-					:options="ITEM_TYPES"
-				/>
-				<div>
-					<button type="button" :class="GEN_BTN" @click="generate">Generate</button>
+			<div class="flex flex-wrap items-end gap-3">
+				<div class="grid flex-1 grid-cols-[repeat(auto-fit,minmax(170px,1fr))] items-end gap-3">
+					<TextField
+						id="fsn-from"
+						v-model="f.from_date"
+						label="From Date"
+						type="date"
+						reqd
+					/>
+					<TextField id="fsn-to" v-model="f.to_date" label="To Date" type="date" reqd />
+					<LinkField
+						id="fsn-wh"
+						v-model="f.warehouse"
+						label="Warehouse"
+						doctype="Warehouse"
+					/>
+					<LinkField id="fsn-item" v-model="f.item" label="Item" doctype="Item" />
+					<SelectField
+						id="fsn-type"
+						v-model="f.item_type"
+						label="Item Type"
+						:options="ITEM_TYPES"
+					/>
 				</div>
+				<button type="button" class="shrink-0" :class="GEN_BTN" @click="generate">Generate</button>
 			</div>
 			<QuickRanges :ranges="['week', 'month', 'last_30', 'last_90']" @pick="pickRange" />
 		</template>
@@ -36,9 +41,11 @@
 			<SummaryCards :cards="cards" />
 			<ReportTable
 				:columns="COLUMNS"
-				:rows="rows"
+				:rows="filteredRows"
 				:row-class="(r) => (r.movement_status === 'Non-Moving' ? 'bg-red-50' : '')"
+				:filter-label="FILTER_LABELS[filterKey] || ''"
 				empty="No stock movement found for this range."
+				@clear-filter="filterKey = ''"
 			>
 				<template #cell="{ col, row, value }">
 					<DocLink v-if="col.key === 'item'" doctype="Item" :name="value" />
@@ -124,14 +131,37 @@ function pickRange([from, to]) {
 }
 generate();
 
+const filterKey = ref("");
+function toggleFilter(key) {
+	filterKey.value = filterKey.value === key ? "" : key;
+}
+const FILTER_LABELS = {
+	"Fast-Moving": "Fast-Moving only",
+	"Slow-Moving": "Slow-Moving only",
+	"Non-Moving": "Non-Moving only",
+};
+const filteredRows = computed(() => {
+	const r = rows.value;
+	if (!r || !filterKey.value) return r;
+	return r.filter((x) => x.movement_status === filterKey.value);
+});
+
 const cards = computed(() => {
 	const r = rows.value || [];
 	const count = (s) => r.filter((x) => x.movement_status === s).length;
+	const card = (status, tone) => ({
+		label: status,
+		value: count(status),
+		tone,
+		click: () => toggleFilter(status),
+		active: filterKey.value === status,
+		clickLabel: `View ${status.toLowerCase()}`,
+	});
 	return [
 		{ label: "Total Items", value: r.length },
-		{ label: "Fast-Moving", value: count("Fast-Moving"), tone: "good" },
-		{ label: "Slow-Moving", value: count("Slow-Moving"), tone: "warn" },
-		{ label: "Non-Moving", value: count("Non-Moving"), tone: "bad" },
+		card("Fast-Moving", "good"),
+		card("Slow-Moving", "warn"),
+		card("Non-Moving", "bad"),
 	];
 });
 

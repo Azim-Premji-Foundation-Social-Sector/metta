@@ -8,49 +8,49 @@
 		<template #actions><ExportButtons :get-data="exportData" /></template>
 
 		<template #filters>
-			<div class="grid grid-cols-[repeat(auto-fit,minmax(170px,1fr))] items-end gap-3">
-				<TextField
-					id="bwsl-date"
-					v-model="f.as_on_date"
-					label="As on Date"
-					type="date"
-					reqd
-				/>
-				<LinkField
-					id="bwsl-wh"
-					v-model="f.warehouse"
-					label="Warehouse (Outlet)"
-					doctype="Warehouse"
-				/>
-				<LinkField id="bwsl-item" v-model="f.item" label="Item" doctype="Item" />
-				<LinkField
-					id="bwsl-batch"
-					v-model="f.batch_no"
-					label="Batch No."
-					doctype="Batch"
-					:hint="batchNote"
-				/>
-				<LinkField
-					id="bwsl-supplier"
-					v-model="f.supplier"
-					label="Supplier"
-					doctype="Supplier"
-				/>
-				<SelectField
-					id="bwsl-type"
-					v-model="f.item_type"
-					label="Item Type"
-					:options="ITEM_TYPES"
-				/>
-				<SelectField
-					id="bwsl-status"
-					v-model="f.status"
-					label="Expiry Status"
-					:options="STATUSES"
-				/>
-				<div>
-					<button type="button" :class="GEN_BTN" @click="generate">Generate</button>
+			<div class="flex flex-wrap items-end gap-3">
+				<div class="grid flex-1 grid-cols-[repeat(auto-fit,minmax(170px,1fr))] items-end gap-3">
+					<TextField
+						id="bwsl-date"
+						v-model="f.as_on_date"
+						label="As on Date"
+						type="date"
+						reqd
+					/>
+					<LinkField
+						id="bwsl-wh"
+						v-model="f.warehouse"
+						label="Warehouse (Outlet)"
+						doctype="Warehouse"
+					/>
+					<LinkField id="bwsl-item" v-model="f.item" label="Item" doctype="Item" />
+					<LinkField
+						id="bwsl-batch"
+						v-model="f.batch_no"
+						label="Batch No."
+						doctype="Batch"
+						:hint="batchNote"
+					/>
+					<LinkField
+						id="bwsl-supplier"
+						v-model="f.supplier"
+						label="Supplier"
+						doctype="Supplier"
+					/>
+					<SelectField
+						id="bwsl-type"
+						v-model="f.item_type"
+						label="Item Type"
+						:options="ITEM_TYPES"
+					/>
+					<SelectField
+						id="bwsl-status"
+						v-model="f.status"
+						label="Expiry Status"
+						:options="STATUSES"
+					/>
 				</div>
+				<button type="button" class="shrink-0" :class="GEN_BTN" @click="generate">Generate</button>
 			</div>
 		</template>
 
@@ -58,9 +58,11 @@
 			<SummaryCards :cards="cards" />
 			<ReportTable
 				:columns="COLUMNS"
-				:rows="rows"
+				:rows="filteredRows"
 				:row-class="(r) => (r.status === 'Expired' ? 'bg-red-50' : '')"
+				:filter-label="FILTER_LABELS[filterKey] || ''"
 				empty="No available batches found for this filter."
+				@clear-filter="filterKey = ''"
 			>
 				<template #cell="{ col, row, value }">
 					<DocLink v-if="col.key === 'item'" doctype="Item" :name="value" />
@@ -161,6 +163,19 @@ async function generate() {
 }
 generate();
 
+const filterKey = ref("");
+function toggleFilter(key) {
+	filterKey.value = filterKey.value === key ? "" : key;
+}
+const FILTER_LABELS = { expiring: "Expiring in 30 Days", expired: "Expired only" };
+const filteredRows = computed(() => {
+	const r = rows.value;
+	if (!r) return r;
+	if (filterKey.value === "expiring") return r.filter((x) => x.status === "Expiring in 30 Days");
+	if (filterKey.value === "expired") return r.filter((x) => x.status === "Expired");
+	return r;
+});
+
 const cards = computed(() => {
 	const r = rows.value || [];
 	const expired = r.filter((x) => x.status === "Expired").length;
@@ -168,8 +183,22 @@ const cards = computed(() => {
 	return [
 		{ label: "Active Batches", value: r.length },
 		{ label: "Available Stock Qty", value: r.reduce((s, x) => s + flt(x.available_qty), 0) },
-		{ label: "Expiring in 30 Days", value: expiring, tone: "warn" },
-		{ label: "Expired Batches", value: expired, tone: "bad" },
+		{
+			label: "Expiring in 30 Days",
+			value: expiring,
+			tone: "warn",
+			click: () => toggleFilter("expiring"),
+			active: filterKey.value === "expiring",
+			clickLabel: "View expiring",
+		},
+		{
+			label: "Expired Batches",
+			value: expired,
+			tone: "bad",
+			click: () => toggleFilter("expired"),
+			active: filterKey.value === "expired",
+			clickLabel: "View expired",
+		},
 		{ label: "Stock Value", value: money(r.reduce((s, x) => s + flt(x.stock_value), 0)) },
 	];
 });

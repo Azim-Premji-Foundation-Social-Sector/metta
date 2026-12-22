@@ -8,24 +8,24 @@
 		<template #actions><ExportButtons :get-data="exportData" /></template>
 
 		<template #filters>
-			<div class="grid grid-cols-[repeat(auto-fit,minmax(170px,1fr))] items-end gap-3">
-				<TextField
-					id="dcr-from"
-					v-model="f.from_date"
-					label="From Date (dd/mm/yyyy)"
-					type="date"
-					reqd
-				/>
-				<TextField
-					id="dcr-to"
-					v-model="f.to_date"
-					label="To Date (dd/mm/yyyy)"
-					type="date"
-					reqd
-				/>
-				<div>
-					<button type="button" :class="GEN_BTN" @click="generate">Generate</button>
+			<div class="flex flex-wrap items-end gap-3">
+				<div class="grid flex-1 grid-cols-[repeat(auto-fit,minmax(170px,1fr))] items-end gap-3">
+					<TextField
+						id="dcr-from"
+						v-model="f.from_date"
+						label="From Date (dd/mm/yyyy)"
+						type="date"
+						reqd
+					/>
+					<TextField
+						id="dcr-to"
+						v-model="f.to_date"
+						label="To Date (dd/mm/yyyy)"
+						type="date"
+						reqd
+					/>
 				</div>
+				<button type="button" class="shrink-0" :class="GEN_BTN" @click="generate">Generate</button>
 			</div>
 			<QuickRanges :ranges="['today', 'week', 'month']" @pick="pickRange" />
 		</template>

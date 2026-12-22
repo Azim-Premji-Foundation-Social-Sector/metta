@@ -4,46 +4,47 @@
 		:roles="meta.roles"
 		:loading="loading"
 		:error="error"
+		:fill="false"
 	>
 		<template #actions><ExportButtons :get-data="exportData" /></template>
 
 		<template #filters>
-			<div class="grid grid-cols-[repeat(auto-fit,minmax(180px,1fr))] items-end gap-3">
-				<TextField
-					id="prs-from"
-					v-model="f.from_date"
-					label="From Date"
-					type="date"
-					reqd
-				/>
-				<TextField id="prs-to" v-model="f.to_date" label="To Date" type="date" reqd />
-				<LinkField
-					id="prs-supplier"
-					v-model="f.supplier"
-					label="Supplier"
-					doctype="Supplier"
-				/>
-				<LinkField
-					id="prs-wh"
-					v-model="f.warehouse"
-					label="Warehouse (Outlet)"
-					doctype="Warehouse"
-				/>
-				<SelectField
-					id="prs-status"
-					v-model="f.status"
-					label="Status"
-					:options="STATUSES"
-				/>
-				<SelectField
-					id="prs-reason"
-					v-model="f.return_reason"
-					label="Return Reason"
-					:options="REASONS"
-				/>
-				<div>
-					<button type="button" :class="GEN_BTN" @click="generate">Generate</button>
+			<div class="flex flex-wrap items-end gap-3">
+				<div class="grid flex-1 grid-cols-[repeat(auto-fit,minmax(180px,1fr))] items-end gap-3">
+					<TextField
+						id="prs-from"
+						v-model="f.from_date"
+						label="From Date"
+						type="date"
+						reqd
+					/>
+					<TextField id="prs-to" v-model="f.to_date" label="To Date" type="date" reqd />
+					<LinkField
+						id="prs-supplier"
+						v-model="f.supplier"
+						label="Supplier"
+						doctype="Supplier"
+					/>
+					<LinkField
+						id="prs-wh"
+						v-model="f.warehouse"
+						label="Warehouse (Outlet)"
+						doctype="Warehouse"
+					/>
+					<SelectField
+						id="prs-status"
+						v-model="f.status"
+						label="Status"
+						:options="STATUSES"
+					/>
+					<SelectField
+						id="prs-reason"
+						v-model="f.return_reason"
+						label="Return Reason"
+						:options="REASONS"
+					/>
 				</div>
+				<button type="button" class="shrink-0" :class="GEN_BTN" @click="generate">Generate</button>
 			</div>
 			<QuickRanges :ranges="['today', 'week', 'month']" @pick="pickRange" />
 		</template>
@@ -72,6 +73,15 @@
 			</section>
 
 			<section class="overflow-hidden rounded-xl border border-gray-200 bg-white">
+				<div v-if="filterKey" class="flex items-center gap-2 border-b border-gray-100 px-4 py-2">
+					<button
+						type="button"
+						class="flex h-7 items-center gap-1.5 rounded-full bg-brand-50 px-2.5 text-xs font-semibold text-brand-800 ring-1 ring-brand-200 hover:bg-brand-100"
+						@click="filterKey = ''"
+					>
+						Pending credit only <span aria-hidden="true">✕</span><span class="sr-only">Clear filter</span>
+					</button>
+				</div>
 				<p v-if="!rows.length" class="px-4 py-6 text-center text-sm text-gray-600">
 					No Purchase Returns found for this range.
 				</p>
@@ -94,7 +104,7 @@
 							</tr>
 						</thead>
 						<tbody>
-							<template v-for="g in groups" :key="g.key">
+							<template v-for="g in displayGroups" :key="g.key">
 								<!-- Supplier row: expands to one row per return. -->
 								<tr class="border-b border-gray-100 bg-gray-50/60 font-semibold">
 									<td class="w-8 px-3 py-2">
@@ -216,9 +226,9 @@
 							</template>
 							<tr class="border-t-2 border-gray-300 bg-gray-50 font-semibold">
 								<td colspan="6" class="px-3 py-2">Total</td>
-								<td :class="NUM">{{ totalQty }}</td>
+								<td :class="NUM">{{ displayTotalQty }}</td>
 								<td></td>
-								<td :class="NUM">{{ money(totalCredit) }}</td>
+								<td :class="NUM">{{ money(displayTotalCredit) }}</td>
 								<td></td>
 							</tr>
 						</tbody>
@@ -370,6 +380,32 @@ const totalCredit = computed(() =>
 	allReturns.value.reduce((s, r) => s + r.total_credit_amount, 0)
 );
 
+// Set by the Pending Credit card to narrow the (supplier -> return) tree to
+// just open-status returns; cards/export always stay on the full data.
+const filterKey = ref("");
+function toggleFilter(key) {
+	filterKey.value = filterKey.value === key ? "" : key;
+}
+const displayGroups = computed(() => {
+	if (filterKey.value !== "pending") return groups.value;
+	return groups.value
+		.map((g) => {
+			const returns = g.returns.filter((r) => OPEN_STATUSES.includes(r.status));
+			return {
+				...g,
+				returns,
+				qty: returns.reduce((a, x) => a + x.qty, 0),
+				credit: returns.reduce((a, x) => a + x.total_credit_amount, 0),
+			};
+		})
+		.filter((g) => g.returns.length);
+});
+const displayReturns = computed(() => displayGroups.value.flatMap((g) => g.returns));
+const displayTotalQty = computed(() => displayReturns.value.reduce((s, r) => s + r.qty, 0));
+const displayTotalCredit = computed(() =>
+	displayReturns.value.reduce((s, r) => s + r.total_credit_amount, 0)
+);
+
 const cards = computed(() => {
 	const pending = allReturns.value
 		.filter((r) => OPEN_STATUSES.includes(r.status))
@@ -378,7 +414,14 @@ const cards = computed(() => {
 		{ label: "Total Returns", value: allReturns.value.length },
 		{ label: "Total Qty Returned", value: totalQty.value },
 		{ label: "Total Credit Amount", value: money(totalCredit.value) },
-		{ label: "Pending Credit", value: money(pending), tone: pending > 0 ? "warn" : undefined },
+		{
+			label: "Pending Credit",
+			value: money(pending),
+			tone: pending > 0 ? "warn" : undefined,
+			click: pending > 0 ? () => toggleFilter("pending") : undefined,
+			active: filterKey.value === "pending",
+			clickLabel: "View pending credit",
+		},
 	];
 });
 

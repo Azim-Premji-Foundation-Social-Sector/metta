@@ -1,26 +1,26 @@
 <template>
-	<ReportShell title="GRL for GST" :roles="meta.roles" :loading="loading" :error="error">
+	<ReportShell title="GRL for GST" :roles="meta.roles" :loading="loading" :error="error" :fill="false">
 		<template #actions><ExportButtons :get-data="exportData" /></template>
 
 		<template #filters>
-			<div class="grid grid-cols-[repeat(auto-fit,minmax(170px,1fr))] items-end gap-3">
-				<TextField
-					id="grl-from"
-					v-model="f.from_date"
-					label="From Date"
-					type="date"
-					reqd
-				/>
-				<TextField id="grl-to" v-model="f.to_date" label="To Date" type="date" reqd />
-				<LinkField
-					id="grl-wh"
-					v-model="f.warehouse"
-					label="Warehouse (Outlet)"
-					doctype="Warehouse"
-				/>
-				<div>
-					<button type="button" :class="GEN_BTN" @click="generate">Generate</button>
+			<div class="flex flex-wrap items-end gap-3">
+				<div class="grid flex-1 grid-cols-[repeat(auto-fit,minmax(170px,1fr))] items-end gap-3">
+					<TextField
+						id="grl-from"
+						v-model="f.from_date"
+						label="From Date"
+						type="date"
+						reqd
+					/>
+					<TextField id="grl-to" v-model="f.to_date" label="To Date" type="date" reqd />
+					<LinkField
+						id="grl-wh"
+						v-model="f.warehouse"
+						label="Warehouse (Outlet)"
+						doctype="Warehouse"
+					/>
 				</div>
+				<button type="button" class="shrink-0" :class="GEN_BTN" @click="generate">Generate</button>
 			</div>
 			<QuickRanges :ranges="['month', 'last_month']" @pick="pickRange" />
 		</template>
@@ -169,6 +169,11 @@ function pickRange([from, to]) {
 	generate();
 }
 
+// These are single period-wide totals (output vs. input tax), not a filter
+// over one table's rows - the real matching "drill-down" is the tab that
+// already holds that side's own HSN + invoice detail, so a click just jumps
+// there. Net GST Payable is a derived difference with no one tab of its own,
+// so it stays a plain (non-clickable) figure.
 const cards = computed(() => {
 	const s = data.value.summary;
 	return [
@@ -176,21 +181,33 @@ const cards = computed(() => {
 			label: "Output Taxable Value",
 			value: money(s.output_taxable),
 			sub: "Sales, net of Sales Returns",
+			click: () => (active.value = "output"),
+			active: active.value === "output",
+			clickLabel: "View Output Tax",
 		},
 		{
 			label: "Output GST",
 			value: money(s.output_gst),
 			sub: `CGST ${money(s.output_cgst)} + SGST ${money(s.output_sgst)}`,
+			click: () => (active.value = "output"),
+			active: active.value === "output",
+			clickLabel: "View Output Tax",
 		},
 		{
 			label: "Input Taxable Value",
 			value: money(s.input_taxable),
 			sub: "Purchases, net of Purchase Returns",
+			click: () => (active.value = "input"),
+			active: active.value === "input",
+			clickLabel: "View Input Tax",
 		},
 		{
 			label: "Input GST (ITC)",
 			value: money(s.input_gst),
 			sub: `CGST ${money(s.input_cgst)} + SGST ${money(s.input_sgst)}`,
+			click: () => (active.value = "input"),
+			active: active.value === "input",
+			clickLabel: "View Input Tax",
 		},
 		{
 			label: "Net GST Payable",

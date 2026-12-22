@@ -8,30 +8,30 @@
 		<template #actions><ExportButtons :get-data="exportData" /></template>
 
 		<template #filters>
-			<div class="grid grid-cols-[repeat(auto-fit,minmax(180px,1fr))] items-end gap-3">
-				<TextField
-					id="dwpo-from"
-					v-model="f.from_date"
-					label="From Date"
-					type="date"
-					reqd
-				/>
-				<TextField id="dwpo-to" v-model="f.to_date" label="To Date" type="date" reqd />
-				<LinkField
-					id="dwpo-supplier"
-					v-model="f.supplier"
-					label="Supplier"
-					doctype="Supplier"
-				/>
-				<SelectField
-					id="dwpo-status"
-					v-model="f.status"
-					label="Status"
-					:options="STATUSES"
-				/>
-				<div>
-					<button type="button" :class="GEN_BTN" @click="generate">Generate</button>
+			<div class="flex flex-wrap items-end gap-3">
+				<div class="grid flex-1 grid-cols-[repeat(auto-fit,minmax(180px,1fr))] items-end gap-3">
+					<TextField
+						id="dwpo-from"
+						v-model="f.from_date"
+						label="From Date"
+						type="date"
+						reqd
+					/>
+					<TextField id="dwpo-to" v-model="f.to_date" label="To Date" type="date" reqd />
+					<LinkField
+						id="dwpo-supplier"
+						v-model="f.supplier"
+						label="Supplier"
+						doctype="Supplier"
+					/>
+					<SelectField
+						id="dwpo-status"
+						v-model="f.status"
+						label="Status"
+						:options="STATUSES"
+					/>
 				</div>
+				<button type="button" class="shrink-0" :class="GEN_BTN" @click="generate">Generate</button>
 			</div>
 			<QuickRanges :ranges="['today', 'week', 'month']" @pick="pickRange" />
 		</template>
@@ -42,12 +42,15 @@
 			{{ summary }}
 		</p>
 
+		<SummaryCards v-if="rows" :cards="cards" />
 		<ReportTable
 			v-if="rows"
 			:columns="COLUMNS"
-			:rows="rows"
+			:rows="filteredRows"
 			:total="total"
+			:filter-label="FILTER_LABELS[filterKey] || ''"
 			empty="No Purchase Orders found for this range."
+			@clear-filter="filterKey = ''"
 		>
 			<template #cell="{ col, row, value }">
 				<DocLink
@@ -70,6 +73,7 @@
 import { computed, reactive, ref } from "vue";
 import ReportShell from "@/components/reports/ReportShell.vue";
 import ReportTable from "@/components/reports/ReportTable.vue";
+import SummaryCards from "@/components/reports/SummaryCards.vue";
 import ExportButtons from "@/components/reports/ExportButtons.vue";
 import QuickRanges from "@/components/reports/QuickRanges.vue";
 import DocLink from "@/components/reports/DocLink.vue";
@@ -152,6 +156,38 @@ const total = computed(() => ({
 	pct_received: pct1(sum("qty_received"), sum("qty_ordered")),
 	amount: sum("amount"),
 }));
+
+const filterKey = ref("");
+function toggleFilter(key) {
+	filterKey.value = filterKey.value === key ? "" : key;
+}
+const FILTER_LABELS = { pending: "Pending receipt only" };
+const filteredRows = computed(() => {
+	const r = rows.value;
+	if (!r) return r;
+	if (filterKey.value === "pending")
+		return r.filter((x) => flt(x.qty_received) < flt(x.qty_ordered));
+	return r;
+});
+
+const cards = computed(() => {
+	const r = rows.value || [];
+	const pending = r.filter((x) => flt(x.qty_received) < flt(x.qty_ordered)).length;
+	return [
+		{ label: "Total Purchase Orders", value: new Set(r.map((x) => x.purchase_order)).size },
+		{ label: "Total Ordered Qty", value: flt(sum("qty_ordered")) },
+		{ label: "Overall % Received", value: pct1(sum("qty_received"), sum("qty_ordered")) },
+		{ label: "Total Amount", value: money(sum("amount")) },
+		{
+			label: "Pending Receipt",
+			value: pending,
+			tone: pending > 0 ? "warn" : undefined,
+			click: () => toggleFilter("pending"),
+			active: filterKey.value === "pending",
+			clickLabel: "View pending",
+		},
+	];
+});
 
 // One formatter for screen and export, as Desk's render/get_export_data agree.
 function show(col, r) {

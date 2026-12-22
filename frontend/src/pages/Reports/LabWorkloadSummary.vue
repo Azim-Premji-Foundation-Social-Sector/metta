@@ -27,34 +27,44 @@
 		</template>
 
 		<template #filters>
-			<div class="grid grid-cols-[repeat(auto-fit,minmax(170px,1fr))] items-end gap-3">
-				<TextField id="lws-from" v-model="f.from_date" label="From Date" type="date" />
-				<TextField id="lws-to" v-model="f.to_date" label="To Date" type="date" />
-				<SelectField
-					id="lws-group"
-					v-model="f.group_by"
-					label="Group By"
-					:options="['Test', 'Department', 'Sample Type']"
-				/>
-				<div>
-					<button type="button" :class="GEN_BTN" @click="generate">Generate</button>
+			<div class="flex flex-wrap items-end gap-3">
+				<div class="grid flex-1 grid-cols-[repeat(auto-fit,minmax(170px,1fr))] items-end gap-3">
+					<TextField id="lws-from" v-model="f.from_date" label="From Date" type="date" />
+					<TextField id="lws-to" v-model="f.to_date" label="To Date" type="date" />
+					<SelectField
+						id="lws-group"
+						v-model="f.group_by"
+						label="Group By"
+						:options="['Test', 'Department', 'Sample Type']"
+					/>
 				</div>
+				<button type="button" class="shrink-0" :class="GEN_BTN" @click="generate">Generate</button>
 			</div>
 		</template>
 
-		<ReportTable v-if="rows" :columns="columns" :rows="rows" empty="Nothing to show" />
+		<template v-if="rows">
+			<SummaryCards :cards="cards" />
+			<ReportTable
+				:columns="columns"
+				:rows="filteredRows"
+				:filter-label="FILTER_LABELS[filterKey] || ''"
+				empty="Nothing to show"
+				@clear-filter="filterKey = ''"
+			/>
+		</template>
 	</ReportShell>
 </template>
 
 <script setup>
-import { reactive, ref } from "vue";
+import { computed, reactive, ref } from "vue";
 import ReportShell from "@/components/reports/ReportShell.vue";
 import ReportTable from "@/components/reports/ReportTable.vue";
+import SummaryCards from "@/components/reports/SummaryCards.vue";
 import TextField from "@/components/TextField.vue";
 import SelectField from "@/components/SelectField.vue";
 import { useRunner } from "@/data/reports/useRunner";
 import { reportByRoute, GEN_BTN } from "@/data/reports/catalog";
-import { todayStr } from "@/data/reports/format";
+import { money, todayStr } from "@/data/reports/format";
 import { exportQueryReport } from "@/data/reports/export";
 import {
 	QUERY_REPORT_RUN,
@@ -90,4 +100,39 @@ generate();
 function exportAs(format) {
 	exportQueryReport(REPORT, f, format);
 }
+
+const filterKey = ref("");
+function toggleFilter(key) {
+	filterKey.value = filterKey.value === key ? "" : key;
+}
+const FILTER_LABELS = { late: "Has late tests only" };
+const filteredRows = computed(() => {
+	const r = rows.value;
+	if (!r) return r;
+	if (filterKey.value === "late") return r.filter((x) => Number(x.late) > 0);
+	return r;
+});
+
+const cards = computed(() => {
+	const r = rows.value || [];
+	const sum = (k) => r.reduce((s, x) => s + Number(x[k] || 0), 0);
+	const totalTests = sum("total");
+	const totalLate = sum("late");
+	// Weighted by each row's own test count, not a plain mean of averages.
+	const weightedTat = r.reduce((s, x) => s + Number(x.avg_tat || 0) * Number(x.total || 0), 0);
+	const overallAvgTat = totalTests ? weightedTat / totalTests : 0;
+	return [
+		{ label: "Total Tests", value: totalTests },
+		{
+			label: "Total Late",
+			value: totalLate,
+			tone: totalLate > 0 ? "bad" : undefined,
+			click: () => toggleFilter("late"),
+			active: filterKey.value === "late",
+			clickLabel: "View departments",
+		},
+		{ label: "Overall Avg TAT", value: overallAvgTat.toFixed(1) },
+		{ label: "Total Income", value: money(sum("income")) },
+	];
+});
 </script>

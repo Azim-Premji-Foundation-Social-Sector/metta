@@ -1,21 +1,22 @@
 <template>
-	<ReportShell title="Purchase Analysis" :roles="meta.roles" :loading="loading" :error="error">
+	<ReportShell
+		title="Purchase Analysis" :roles="meta.roles" :loading="loading" :error="error">
 		<template #actions><ExportButtons :get-data="exportData" /></template>
 
 		<template #filters>
-			<div class="grid grid-cols-[repeat(auto-fit,minmax(180px,1fr))] items-end gap-3">
-				<TextField id="pa-from" v-model="f.from_date" label="From Date" type="date" reqd />
-				<TextField id="pa-to" v-model="f.to_date" label="To Date" type="date" reqd />
-				<LinkField
-					id="pa-supplier"
-					v-model="f.supplier"
-					label="Supplier"
-					doctype="Supplier"
-				/>
-				<LinkField id="pa-item" v-model="f.item" label="Item" doctype="Item" />
-				<div>
-					<button type="button" :class="GEN_BTN" @click="generate">Generate</button>
+			<div class="flex flex-wrap items-end gap-3">
+				<div class="grid flex-1 grid-cols-[repeat(auto-fit,minmax(180px,1fr))] items-end gap-3">
+					<TextField id="pa-from" v-model="f.from_date" label="From Date" type="date" reqd />
+					<TextField id="pa-to" v-model="f.to_date" label="To Date" type="date" reqd />
+					<LinkField
+						id="pa-supplier"
+						v-model="f.supplier"
+						label="Supplier"
+						doctype="Supplier"
+					/>
+					<LinkField id="pa-item" v-model="f.item" label="Item" doctype="Item" />
 				</div>
+				<button type="button" class="shrink-0" :class="GEN_BTN" @click="generate">Generate</button>
 			</div>
 			<QuickRanges :ranges="['today', 'week', 'month']" @pick="pickRange" />
 		</template>
@@ -27,9 +28,11 @@
 			<SummaryCards :cards="cards" />
 			<ReportTable
 				:columns="COLUMNS"
-				:rows="rows"
+				:rows="filteredRows"
 				:total="total"
+				:filter-label="filterKey === 'pending' ? 'Pending receipt only' : ''"
 				empty="No Purchase Orders found for this range."
+				@clear-filter="filterKey = ''"
 			>
 				<template #cell="{ col, row, value }">
 					<DocLink
@@ -109,33 +112,54 @@ function pickRange([from, to]) {
 	generate();
 }
 
+// Cards always summarise the whole range; only the table + its own Total
+// row narrow when a card's filter is active.
 const sum = (fn) => (rows.value || []).reduce((s, r) => s + fn(r), 0);
-const total = computed(() => ({
-	order_date: "Total",
-	qty_ordered: sum((r) => flt(r.qty_ordered)),
-	qty_received: sum((r) => flt(r.qty_received)),
-	pct_received: pct1(
-		sum((r) => flt(r.qty_received)),
-		sum((r) => flt(r.qty_ordered))
-	),
-	ordered_amount: sum((r) => flt(r.ordered_amount)),
-	billed_amount: sum((r) => flt(r.billed_amount)),
-}));
+function totalOf(src) {
+	const s = (fn) => (src || []).reduce((acc, r) => acc + fn(r), 0);
+	return {
+		order_date: "Total",
+		qty_ordered: s((r) => flt(r.qty_ordered)),
+		qty_received: s((r) => flt(r.qty_received)),
+		pct_received: pct1(
+			s((r) => flt(r.qty_received)),
+			s((r) => flt(r.qty_ordered))
+		),
+		ordered_amount: s((r) => flt(r.ordered_amount)),
+		billed_amount: s((r) => flt(r.billed_amount)),
+	};
+}
+const fullTotal = computed(() => totalOf(rows.value));
+const total = computed(() => totalOf(filteredRows.value));
+
+const isPending = (r) => flt(r.qty_ordered) - flt(r.qty_received) > 0;
+const filterKey = ref("");
+function toggleFilter(key) {
+	filterKey.value = filterKey.value === key ? "" : key;
+}
+const filteredRows = computed(() => {
+	const r = rows.value;
+	if (!r || filterKey.value !== "pending") return r;
+	return r.filter(isPending);
+});
 
 // Received value and pending value are qty x PO rate, as Desk works them out.
 const cards = computed(() => {
 	const pending = sum((r) => (flt(r.qty_ordered) - flt(r.qty_received)) * flt(r.rate));
 	return [
-		{ label: "Total Ordered Amount", value: money(total.value.ordered_amount) },
+		{ label: "Total Ordered Amount", value: money(fullTotal.value.ordered_amount) },
 		{
 			label: "Total Received Value",
 			value: money(sum((r) => flt(r.qty_received) * flt(r.rate))),
 		},
-		{ label: "Total Billed Amount", value: money(total.value.billed_amount) },
+		{ label: "Total Billed Amount", value: money(fullTotal.value.billed_amount) },
 		{
 			label: "Pending Receipt Value",
 			value: money(pending),
 			tone: pending > 0 ? "warn" : undefined,
+			click: pending > 0 ? () => toggleFilter("pending") : undefined,
+			active: filterKey.value === "pending",
+			clickLabel: "View pending receipt",
 		},
 	];
 });
@@ -152,7 +176,7 @@ function show(col, r) {
 
 function exportData() {
 	if (!rows.value) return null;
-	const t = total.value;
+	const t = fullTotal.value;
 	return {
 		title: "Purchase Analysis",
 		subtitle: filterLine([

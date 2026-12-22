@@ -4,28 +4,29 @@
 		:roles="meta.roles"
 		:loading="loading"
 		:error="error"
+		:fill="false"
 	>
 		<template #actions><ExportButtons :get-data="exportData" /></template>
 
 		<template #filters>
-			<div class="grid grid-cols-[repeat(auto-fit,minmax(180px,1fr))] items-end gap-3">
-				<TextField id="swp-from" v-model="f.from_date" label="From Date" type="date" />
-				<TextField id="swp-to" v-model="f.to_date" label="To Date" type="date" />
-				<LinkField
-					id="swp-supplier"
-					v-model="f.supplier"
-					label="Supplier"
-					doctype="Supplier"
-				/>
-				<SelectField
-					id="swp-status"
-					v-model="f.status"
-					label="Status"
-					:options="STATUSES"
-				/>
-				<div>
-					<button type="button" :class="GEN_BTN" @click="generate">Generate</button>
+			<div class="flex flex-wrap items-end gap-3">
+				<div class="grid flex-1 grid-cols-[repeat(auto-fit,minmax(180px,1fr))] items-end gap-3">
+					<TextField id="swp-from" v-model="f.from_date" label="From Date" type="date" />
+					<TextField id="swp-to" v-model="f.to_date" label="To Date" type="date" />
+					<LinkField
+						id="swp-supplier"
+						v-model="f.supplier"
+						label="Supplier"
+						doctype="Supplier"
+					/>
+					<SelectField
+						id="swp-status"
+						v-model="f.status"
+						label="Status"
+						:options="STATUSES"
+					/>
 				</div>
+				<button type="button" class="shrink-0" :class="GEN_BTN" @click="generate">Generate</button>
 			</div>
 			<QuickRanges :ranges="['today', 'week', 'month']" @pick="pickRange" />
 		</template>
@@ -34,6 +35,15 @@
 			<SummaryCards :cards="cards" />
 
 			<section class="overflow-hidden rounded-xl border border-gray-200 bg-white">
+				<div v-if="filterKey" class="flex items-center gap-2 border-b border-gray-100 px-4 py-2">
+					<button
+						type="button"
+						class="flex h-7 items-center gap-1.5 rounded-full bg-brand-50 px-2.5 text-xs font-semibold text-brand-800 ring-1 ring-brand-200 hover:bg-brand-100"
+						@click="filterKey = ''"
+					>
+						Pending amount only <span aria-hidden="true">✕</span><span class="sr-only">Clear filter</span>
+					</button>
+				</div>
 				<p v-if="!rows.length" class="px-4 py-6 text-center text-sm text-gray-600">
 					No Purchase Orders found for this range.
 				</p>
@@ -54,7 +64,7 @@
 							</tr>
 						</thead>
 						<tbody>
-							<template v-for="g in groups" :key="g.supplier">
+							<template v-for="g in displayGroups" :key="g.supplier">
 								<!-- Supplier row: expands to one row per PO. -->
 								<tr class="border-b border-gray-100 bg-gray-50/60 font-semibold">
 									<td class="w-8 px-3 py-2">
@@ -174,7 +184,7 @@
 							</template>
 							<tr class="border-t-2 border-gray-300 bg-gray-50 font-semibold">
 								<td colspan="5" class="px-3 py-2">Total</td>
-								<NumCells :t="grand" />
+								<NumCells :t="displayGrand" />
 								<td></td>
 							</tr>
 						</tbody>
@@ -314,9 +324,9 @@ function add(t, r) {
 }
 
 // Supplier -> Purchase Order -> item lines, in the server's order.
-const groups = computed(() => {
+function buildGroups(source) {
 	const suppliers = new Map();
-	for (const r of rows.value || []) {
+	for (const r of source || []) {
 		if (!suppliers.has(r.supplier))
 			suppliers.set(r.supplier, {
 				key: `s:${r.supplier}`,
@@ -339,12 +349,30 @@ const groups = computed(() => {
 		po.items.push(r);
 	}
 	return [...suppliers.values()];
-});
-const grand = computed(() => {
+}
+function totalsOf(source) {
 	const t = blank();
-	(rows.value || []).forEach((r) => add(t, r));
+	(source || []).forEach((r) => add(t, r));
 	return t;
+}
+const groups = computed(() => buildGroups(rows.value));
+const grand = computed(() => totalsOf(rows.value));
+
+// Set by the Total Pending Amount card to narrow the (supplier -> PO) tree
+// to just lines not yet fully billed; cards/export always stay on the full
+// data, same real condition the card itself sums pending from.
+const isPending = (r) => flt(r.ordered_amount) - flt(r.billed_amount) > 0;
+const filterKey = ref("");
+function toggleFilter(key) {
+	filterKey.value = filterKey.value === key ? "" : key;
+}
+const filteredRows = computed(() => {
+	const r = rows.value;
+	if (!r || filterKey.value !== "pending") return r;
+	return r.filter(isPending);
 });
+const displayGroups = computed(() => buildGroups(filteredRows.value));
+const displayGrand = computed(() => totalsOf(filteredRows.value));
 
 const cards = computed(() => {
 	const pending = grand.value.ordered - grand.value.billed;
@@ -360,6 +388,9 @@ const cards = computed(() => {
 			label: "Total Pending Amount",
 			value: money(pending),
 			tone: pending > 0 ? "warn" : undefined,
+			click: pending > 0 ? () => toggleFilter("pending") : undefined,
+			active: filterKey.value === "pending",
+			clickLabel: "View pending amount",
 		},
 	];
 });

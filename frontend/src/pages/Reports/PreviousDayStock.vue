@@ -8,24 +8,24 @@
 		<template #actions><ExportButtons :get-data="exportData" /></template>
 
 		<template #filters>
-			<div class="grid grid-cols-[repeat(auto-fit,minmax(170px,1fr))] items-end gap-3">
-				<TextField
-					id="pdsr-date"
-					v-model="f.as_of_date"
-					label="As of Date"
-					type="date"
-					reqd
-				/>
-				<LinkField
-					id="pdsr-wh"
-					v-model="f.warehouse"
-					label="Warehouse"
-					doctype="Warehouse"
-				/>
-				<LinkField id="pdsr-item" v-model="f.item" label="Item" doctype="Item" />
-				<div>
-					<button type="button" :class="GEN_BTN" @click="generate">Generate</button>
+			<div class="flex flex-wrap items-end gap-3">
+				<div class="grid flex-1 grid-cols-[repeat(auto-fit,minmax(170px,1fr))] items-end gap-3">
+					<TextField
+						id="pdsr-date"
+						v-model="f.as_of_date"
+						label="As of Date"
+						type="date"
+						reqd
+					/>
+					<LinkField
+						id="pdsr-wh"
+						v-model="f.warehouse"
+						label="Warehouse"
+						doctype="Warehouse"
+					/>
+					<LinkField id="pdsr-item" v-model="f.item" label="Item" doctype="Item" />
 				</div>
+				<button type="button" class="shrink-0" :class="GEN_BTN" @click="generate">Generate</button>
 			</div>
 			<QuickRanges :ranges="['yesterday']" @pick="pickRange" />
 		</template>
@@ -34,10 +34,12 @@
 			<SummaryCards :cards="cards" />
 			<ReportTable
 				:columns="COLUMNS"
-				:rows="rows"
+				:rows="filteredRows"
 				:total="total"
 				:row-class="(r) => (isZero(r) ? 'bg-red-50 text-red-800' : '')"
+				:filter-label="filterKey === 'zero' ? 'Zero stock only' : ''"
 				empty="No stock found as of this date."
+				@clear-filter="filterKey = ''"
 			>
 				<template #cell="{ col, row, value }">
 					<DocLink v-if="col.key === 'item'" doctype="Item" :name="value" />
@@ -132,6 +134,16 @@ const total = computed(() => {
 	return { item: "Total", qty_after_transaction: t.qty, closing_value: t.value };
 });
 
+const filterKey = ref("");
+function toggleFilter(key) {
+	filterKey.value = filterKey.value === key ? "" : key;
+}
+const filteredRows = computed(() => {
+	const r = rows.value;
+	if (!r || filterKey.value !== "zero") return r;
+	return r.filter(isZero);
+});
+
 const cards = computed(() => {
 	const r = rows.value || [];
 	const zero = r.filter(isZero).length;
@@ -142,7 +154,14 @@ const cards = computed(() => {
 				.size,
 		},
 		{ label: "Total Closing Value", value: money(r.reduce((s, x) => s + x.closing_value, 0)) },
-		{ label: "Items at Zero Stock", value: zero, tone: zero ? "bad" : undefined },
+		{
+			label: "Items at Zero Stock",
+			value: zero,
+			tone: zero ? "bad" : undefined,
+			click: zero ? () => toggleFilter("zero") : undefined,
+			active: filterKey.value === "zero",
+			clickLabel: "View zero stock",
+		},
 	];
 });
 

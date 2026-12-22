@@ -1,0 +1,34 @@
+[     425ms] [ERROR] Failed to load resource: the server responded with a status of 403 (FORBIDDEN) @ http://127.0.0.1:8001/api/method/frappe.auth.get_logged_user:1
+[     426ms] [LOG] Traceback (most recent call last):
+  File "apps/frappe/frappe/app.py", line 121, in application
+    response = frappe.api.handle(request)
+  File "apps/frappe/frappe/api/__init__.py", line 63, in handle
+    data = endpoint(**arguments)
+  File "apps/frappe/frappe/api/v1.py", line 40, in handle_rpc_call
+    return frappe.handler.handle()
+           ~~~~~~~~~~~~~~~~~~~~~^^
+  File "apps/frappe/frappe/handler.py", line 53, in handle
+    data = execute_cmd(cmd)
+  File "apps/frappe/frappe/handler.py", line 83, in execute_cmd
+    is_whitelisted(method)
+    ~~~~~~~~~~~~~~^^^^^^^^
+  File "apps/frappe/frappe/__init__.py", line 470, in is_whitelisted
+    throw(msg, PermissionError, title=_("Method Not Allowed"))
+    ~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "apps/frappe/frappe/utils/messages.py", line 159, in throw
+    msgprint(
+    ~~~~~~~~^
+    	msg,
+     ^^^^
+    ...<7 lines>...
+    	allow_dangerous_html=allow_dangerous_html,
+     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "apps/frappe/frappe/utils/messages.py", line 118, in msgprint
+    _raise_exception()
+    ~~~~~~~~~~~~~~~~^^
+  File "apps/frappe/frappe/utils/messages.py", line 59, in _raise_exception
+    raise exc
+frappe.exceptions.PermissionError: You are not permitted to access this resource. Login to accessFunction frappe.auth.get_logged_user is not whitelisted.
+ @ http://127.0.0.1:8001/assets/metta/frontend/assets/index-BKWR6bEq.js:39

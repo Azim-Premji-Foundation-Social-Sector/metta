@@ -1,5 +1,10 @@
 <template>
-	<ReportShell title="Stock Ledger" :roles="meta.roles" :loading="loading" :error="error">
+	<ReportShell
+		title="Stock Ledger"
+		:roles="meta.roles"
+		:loading="loading"
+		:error="error"
+	>
 		<template #actions>
 			<div class="flex items-center gap-2">
 				<button
@@ -24,33 +29,35 @@
 		<!-- Filters from the report's own .json (the .js defines none): all
     optional, no defaults; Desk re-runs the report on every change. -->
 		<template #filters>
-			<div class="grid grid-cols-[repeat(auto-fit,minmax(170px,1fr))] items-end gap-3">
-				<LinkField id="sl-item" v-model="f.item" label="Item" doctype="Item" />
-				<LinkField
-					id="sl-wh"
-					v-model="f.warehouse"
-					label="Warehouse"
-					doctype="Warehouse"
-				/>
-				<LinkField id="sl-batch" v-model="f.batch_no" label="Batch" doctype="Batch" />
-				<SelectField
-					id="sl-vtype"
-					v-model="f.voucher_type"
-					label="Voucher Type"
-					:options="VOUCHER_TYPES"
-				/>
-				<TextField
-					id="sl-from"
-					v-model="f.from_date"
-					label="From Date"
-					type="datetime-local"
-				/>
-				<TextField id="sl-to" v-model="f.to_date" label="To Date" type="datetime-local" />
-				<div>
-					<button type="button" :class="GEN_BTN" @click="generate">Generate</button>
+			<div class="flex flex-wrap items-end gap-3">
+				<div class="grid flex-1 grid-cols-[repeat(auto-fit,minmax(170px,1fr))] items-end gap-3">
+					<LinkField id="sl-item" v-model="f.item" label="Item" doctype="Item" />
+					<LinkField
+						id="sl-wh"
+						v-model="f.warehouse"
+						label="Warehouse"
+						doctype="Warehouse"
+					/>
+					<LinkField id="sl-batch" v-model="f.batch_no" label="Batch" doctype="Batch" />
+					<SelectField
+						id="sl-vtype"
+						v-model="f.voucher_type"
+						label="Voucher Type"
+						:options="VOUCHER_TYPES"
+					/>
+					<TextField
+						id="sl-from"
+						v-model="f.from_date"
+						label="From Date"
+						type="datetime-local"
+					/>
+					<TextField id="sl-to" v-model="f.to_date" label="To Date" type="datetime-local" />
 				</div>
+				<button type="button" class="shrink-0" :class="GEN_BTN" @click="generate">Generate</button>
 			</div>
 		</template>
+
+		<SummaryCards v-if="rows && rows.length" :cards="cards" />
 
 		<!-- Newest first by default, so the top row is the stock now; each row's
     Balance Qty is still "stock right after this entry" either way. -->
@@ -76,7 +83,14 @@
 				</button>
 			</div>
 		</div>
-		<ReportTable v-if="rows" :columns="columns" :rows="shownRows" empty="Nothing to show">
+		<ReportTable
+			v-if="rows"
+			:columns="columns"
+			:rows="shownRows"
+			:filter-label="FILTER_LABELS[filterKey] || ''"
+			empty="Nothing to show"
+			@clear-filter="filterKey = ''"
+		>
 			<template #cell="{ col, row, value }">
 				<DocLink
 					v-if="col.fieldtype === 'Link' && value"
@@ -105,6 +119,7 @@
 import { computed, reactive, ref, watch } from "vue";
 import ReportShell from "@/components/reports/ReportShell.vue";
 import ReportTable from "@/components/reports/ReportTable.vue";
+import SummaryCards from "@/components/reports/SummaryCards.vue";
 import DocLink from "@/components/reports/DocLink.vue";
 import TextField from "@/components/TextField.vue";
 import LinkField from "@/components/LinkField.vue";
@@ -153,9 +168,51 @@ const ORDERS = [
 	{ key: "oldest", label: "Oldest first" },
 ];
 const order = ref("newest");
+
+const filterKey = ref("");
+function toggleFilter(key) {
+	filterKey.value = filterKey.value === key ? "" : key;
+}
+const FILTER_LABELS = { in: "Stock in only", out: "Stock out only" };
+const filteredRows = computed(() => {
+	const r = rows.value;
+	if (!r) return r;
+	if (filterKey.value === "in") return r.filter((x) => Number(x.qty_change) > 0);
+	if (filterKey.value === "out") return r.filter((x) => Number(x.qty_change) < 0);
+	return r;
+});
 const shownRows = computed(() =>
-	order.value === "newest" ? [...(rows.value || [])].reverse() : rows.value || []
+	order.value === "newest" ? [...(filteredRows.value || [])].reverse() : filteredRows.value || []
 );
+
+const cards = computed(() => {
+	const r = rows.value || [];
+	const qtyIn = r
+		.filter((x) => Number(x.qty_change) > 0)
+		.reduce((s, x) => s + Number(x.qty_change), 0);
+	const qtyOut = r
+		.filter((x) => Number(x.qty_change) < 0)
+		.reduce((s, x) => s - Number(x.qty_change), 0);
+	const closing = r.length ? Number(r[r.length - 1].qty_after_transaction) : 0;
+	return [
+		{ label: "Total Entries", value: r.length },
+		{
+			label: "Total Qty In",
+			value: qtyIn,
+			click: () => toggleFilter("in"),
+			active: filterKey.value === "in",
+			clickLabel: "View stock in",
+		},
+		{
+			label: "Total Qty Out",
+			value: qtyOut,
+			click: () => toggleFilter("out"),
+			active: filterKey.value === "out",
+			clickLabel: "View stock out",
+		},
+		{ label: "Closing Balance", value: closing },
+	];
+});
 
 // Datetime filters go to the server as "YYYY-MM-DD HH:MM:SS", as Desk sends them.
 function serverFilters() {

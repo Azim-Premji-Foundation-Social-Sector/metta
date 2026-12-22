@@ -10,6 +10,7 @@
 				TONES[c.tone] ||
 					(tinted ? 'border-accent-600 bg-white' : 'border-gray-200 bg-white'),
 				tinted ? 'transition-colors hover:bg-brand-50' : c.click && 'hover:bg-gray-50',
+				c.active && 'ring-2 ring-brand-600',
 			]"
 			@click="c.click && c.click()"
 		>
@@ -19,14 +20,14 @@
 			<span class="text-xl font-bold tabular-nums">{{ c.value }}</span>
 			<span v-if="c.sub" class="text-xs text-gray-600">{{ c.sub }}</span>
 			<span v-if="c.click" class="text-xs font-semibold text-brand-700"
-				>{{ c.clickLabel || "View list" }} →</span
+				>{{ c.active ? "Showing this ↓" : c.clickLabel || "View list" }} →</span
 			>
 		</component>
 	</div>
 </template>
 
 <script setup>
-// [{ label, value, sub?, tone?: 'warn'|'bad'|'good', click?, clickLabel? }]
+// [{ label, value, sub?, tone?: 'warn'|'bad'|'good', click?, clickLabel?, active? }]
 // tinted (Hospital Dashboard): a navy (accent) border, and the brand colour
 // shows on hover; warn / bad / good cards keep their own colour until hovered.
 defineProps({ cards: { type: Array, required: true }, tinted: Boolean });

@@ -1,8 +1,13 @@
 <template>
-	<ReportShell title="Material Analysis" :roles="meta.roles" :loading="loading" :error="error">
+	<ReportShell
+		title="Material Analysis"
+		:roles="meta.roles"
+		:loading="loading"
+		:error="error"
+	>
 		<template #actions><ExportButtons :get-data="exportData" /></template>
 
-		<!-- Desk's three tabs; Item Movement Registration opens first. -->
+		<!-- Desk's two tabs; Item Movement Registration opens first. -->
 		<div class="flex flex-wrap gap-1 rounded-lg bg-gray-100 p-1 self-start" role="tablist">
 			<button
 				v-for="[key, label] in TABS"
@@ -22,34 +27,30 @@
 			</button>
 		</div>
 
-		<p v-if="tab === 'material_query'" class="text-sm text-gray-600">
-			Material Query is not set up yet.
-		</p>
-
 		<!-- Item Movement Registration -->
 		<template v-if="tab === 'item_movement'">
 			<section class="flex flex-col gap-3 rounded-xl border border-gray-200 bg-white p-4">
-				<div class="grid grid-cols-[repeat(auto-fit,minmax(170px,1fr))] items-end gap-3">
-					<TextField
-						id="im-from"
-						v-model="im.from_date"
-						label="From Date"
-						type="date"
-						reqd
-					/>
-					<TextField id="im-to" v-model="im.to_date" label="To Date" type="date" reqd />
-					<LinkField
-						id="im-wh"
-						v-model="im.warehouse"
-						label="Warehouse (Outlet)"
-						doctype="Warehouse"
-					/>
-					<LinkField id="im-item" v-model="im.item" label="Item" doctype="Item" />
-					<div>
-						<button type="button" :class="GEN_BTN" @click="generateIm">
-							Generate
-						</button>
+				<div class="flex flex-wrap items-end gap-3">
+					<div class="grid flex-1 grid-cols-[repeat(auto-fit,minmax(170px,1fr))] items-end gap-3">
+						<TextField
+							id="im-from"
+							v-model="im.from_date"
+							label="From Date"
+							type="date"
+							reqd
+						/>
+						<TextField id="im-to" v-model="im.to_date" label="To Date" type="date" reqd />
+						<LinkField
+							id="im-wh"
+							v-model="im.warehouse"
+							label="Warehouse (Outlet)"
+							doctype="Warehouse"
+						/>
+						<LinkField id="im-item" v-model="im.item" label="Item" doctype="Item" />
 					</div>
+					<button type="button" class="shrink-0" :class="GEN_BTN" @click="generateIm">
+						Generate
+					</button>
 				</div>
 				<QuickRanges
 					:ranges="RANGES"
@@ -85,33 +86,33 @@
 		<!-- Stock Position -->
 		<template v-if="tab === 'stock_position'">
 			<section class="flex flex-col gap-3 rounded-xl border border-gray-200 bg-white p-4">
-				<div class="grid grid-cols-[repeat(auto-fit,minmax(170px,1fr))] items-end gap-3">
-					<TextField
-						id="sp-from"
-						v-model="sp.from_date"
-						label="From Date"
-						type="date"
-						reqd
-					/>
-					<TextField id="sp-to" v-model="sp.to_date" label="To Date" type="date" reqd />
-					<LinkField
-						id="sp-wh"
-						v-model="sp.warehouse"
-						label="Warehouse (Outlet)"
-						doctype="Warehouse"
-					/>
-					<LinkField id="sp-item" v-model="sp.item" label="Item" doctype="Item" />
-					<SelectField
-						id="sp-status"
-						v-model="sp.status"
-						label="Status"
-						:options="INDENT_STATUSES"
-					/>
-					<div>
-						<button type="button" :class="GEN_BTN" @click="generateSp">
-							Generate
-						</button>
+				<div class="flex flex-wrap items-end gap-3">
+					<div class="grid flex-1 grid-cols-[repeat(auto-fit,minmax(170px,1fr))] items-end gap-3">
+						<TextField
+							id="sp-from"
+							v-model="sp.from_date"
+							label="From Date"
+							type="date"
+							reqd
+						/>
+						<TextField id="sp-to" v-model="sp.to_date" label="To Date" type="date" reqd />
+						<LinkField
+							id="sp-wh"
+							v-model="sp.warehouse"
+							label="Warehouse (Outlet)"
+							doctype="Warehouse"
+						/>
+						<LinkField id="sp-item" v-model="sp.item" label="Item" doctype="Item" />
+						<SelectField
+							id="sp-status"
+							v-model="sp.status"
+							label="Status"
+							:options="INDENT_STATUSES"
+						/>
 					</div>
+					<button type="button" class="shrink-0" :class="GEN_BTN" @click="generateSp">
+						Generate
+					</button>
 				</div>
 				<QuickRanges
 					:ranges="RANGES"
@@ -172,7 +173,6 @@ import { flt, ddmmyy, cellText, filterLine } from "@/data/reports/format";
 const BASE = "metta.stock.page.material_analysis.material_analysis";
 const meta = reportByRoute("ReportsMaterialAnalysis");
 const TABS = [
-	["material_query", "Material Query"],
 	["item_movement", "Item Movement Registration"],
 	["stock_position", "Stock Position"],
 ];
