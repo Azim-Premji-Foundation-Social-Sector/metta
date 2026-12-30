@@ -339,11 +339,14 @@ def save_print_settings(settings):
 		meta_field = frappe.get_meta(doctype).get_field(fieldname)
 		if not meta_field or meta_field.reqd:
 			continue
-		doc.append("hidden_print_fields", {
-			"for_doctype": doctype,
-			"fieldname": fieldname,
-			"label": meta_field.label or fieldname,
-		})
+		doc.append(
+			"hidden_print_fields",
+			{
+				"for_doctype": doctype,
+				"fieldname": fieldname,
+				"label": meta_field.label or fieldname,
+			},
+		)
 	doc.save()
 	return get_print_settings()
 
@@ -354,12 +357,28 @@ def save_print_settings(settings):
 # actually have a Print Format behind them - never the full doctype list -
 # so every entry here is guaranteed actionable.
 PRINT_FORM_DOCTYPES = [
-	"Appointment", "Patient Registration", "Patient Visit", "Doctor Consultation",
-	"Billing", "Discharge Bill", "Discharge Summary", "Nurse Interventions",
-	"Bed Transfer", "Patient Advance", "Diagnostic Test",
-	"Purchase Order", "Purchase Bill", "Purchase Receipt", "Purchase Return",
-	"Quality Inspection", "Material Issue", "Stock Adjustment",
-	"Stock Reconciliation", "Stock Transfer", "Sales Return", "Payment Entry",
+	"Appointment",
+	"Patient Registration",
+	"Patient Visit",
+	"Doctor Consultation",
+	"Billing",
+	"Discharge Bill",
+	"Discharge Summary",
+	"Nurse Interventions",
+	"Bed Transfer",
+	"Patient Advance",
+	"Diagnostic Test",
+	"Purchase Order",
+	"Purchase Bill",
+	"Purchase Receipt",
+	"Purchase Return",
+	"Quality Inspection",
+	"Material Issue",
+	"Stock Adjustment",
+	"Stock Reconciliation",
+	"Stock Transfer",
+	"Sales Return",
+	"Payment Entry",
 	"Stock Indent",
 ]
 
@@ -398,7 +417,12 @@ def get_doctype_print_fields(doctype):
 		frappe.throw(_("{0} isn't available for print field settings yet.").format(doctype))
 	meta = frappe.get_meta(doctype)
 	return [
-		{"fieldname": f.fieldname, "label": f.label or f.fieldname, "fieldtype": f.fieldtype, "reqd": cint(f.reqd)}
+		{
+			"fieldname": f.fieldname,
+			"label": f.label or f.fieldname,
+			"fieldtype": f.fieldtype,
+			"reqd": cint(f.reqd),
+		}
 		for f in meta.fields
 		if f.fieldtype not in _LAYOUT_FIELDTYPES
 	]
@@ -413,9 +437,18 @@ def get_patient_overview(uhin):
 	calls don't cover. A doctype the caller can't read comes back empty
 	rather than raising, same as the rest of this page already does."""
 	visit_names = [
-		v.name for v in frappe.get_list("Patient Visit", filters={"uhin_id": uhin}, fields=["name"], limit_page_length=0)
+		v.name
+		for v in frappe.get_list(
+			"Patient Visit", filters={"uhin_id": uhin}, fields=["name"], limit_page_length=0
+		)
 	]
-	empty = {"latest_vitals": None, "latest_history": None, "consultations": [], "lab_tests": [], "billing": []}
+	empty = {
+		"latest_vitals": None,
+		"latest_history": None,
+		"consultations": [],
+		"lab_tests": [],
+		"billing": [],
+	}
 	if not visit_names:
 		return empty
 
@@ -426,8 +459,17 @@ def get_patient_overview(uhin):
 			# Named "patient_registration" but actually links to Patient Visit.
 			filters={"patient_registration": ["in", visit_names]},
 			fields=[
-				"name", "date", "temperature", "pulse", "respiration", "saturation",
-				"height", "weight", "bmi", "bmi_category", "blood_pressure_mmhg",
+				"name",
+				"date",
+				"temperature",
+				"pulse",
+				"respiration",
+				"saturation",
+				"height",
+				"weight",
+				"bmi",
+				"bmi_category",
+				"blood_pressure_mmhg",
 			],
 			order_by="date desc",
 			limit_page_length=1,
@@ -448,7 +490,15 @@ def get_patient_overview(uhin):
 		consultations = frappe.get_list(
 			"Doctor Consultation",
 			filters={"patient_consultation": ["in", visit_names]},
-			fields=["name", "patient_consultation", "doctor", "consultation_datetime", "diagnosis", "clinical_notes", "follow_up_date"],
+			fields=[
+				"name",
+				"patient_consultation",
+				"doctor",
+				"consultation_datetime",
+				"diagnosis",
+				"clinical_notes",
+				"follow_up_date",
+			],
 			order_by="consultation_datetime desc",
 			limit_page_length=0,
 		)
@@ -470,7 +520,17 @@ def get_patient_overview(uhin):
 		lab_tests = frappe.get_list(
 			"Diagnostic Test",
 			filters={"patient_visit": ["in", visit_names]},
-			fields=["name", "patient_visit", "item_name", "test_type", "status", "ordered_on", "result", "normal_range", "reported_on"],
+			fields=[
+				"name",
+				"patient_visit",
+				"item_name",
+				"test_type",
+				"status",
+				"ordered_on",
+				"result",
+				"normal_range",
+				"reported_on",
+			],
 			order_by="ordered_on desc",
 			limit_page_length=0,
 		)
@@ -481,8 +541,15 @@ def get_patient_overview(uhin):
 			"Billing",
 			filters={"patient": ["in", visit_names], "docstatus": 1},
 			fields=[
-				"name", "patient", "sale_datetime", "total_pharmacy_amount", "total_service_amount",
-				"net_amount", "payable_amount", "amount_due", "amount_collected",
+				"name",
+				"patient",
+				"sale_datetime",
+				"total_pharmacy_amount",
+				"total_service_amount",
+				"net_amount",
+				"payable_amount",
+				"amount_due",
+				"amount_collected",
 			],
 			order_by="sale_datetime desc",
 			limit_page_length=0,
@@ -531,30 +598,65 @@ def get_chw_programme_history(uhin):
 		order_by="date_of_visit asc",
 		ignore_permissions=True,
 	):
-		precon_records.append({"date": reg.date_of_visit, "tag": "Registration", "title": "Preconception registration", "kv": [["Record", reg.name]]})
+		precon_records.append(
+			{
+				"date": reg.date_of_visit,
+				"tag": "Registration",
+				"title": "Preconception registration",
+				"kv": [["Record", reg.name]],
+			}
+		)
 		for i, fu in enumerate(
 			frappe.get_all(
 				"Preconception Followup",
 				filters={"parent": reg.name},
-				fields=["bp", "temp", "hr", "rr", "height", "weight", "bmi", "date_of_visit", "referral_needed", "referral_made_to", "notes_support_care_provided"],
+				fields=[
+					"bp",
+					"temp",
+					"hr",
+					"rr",
+					"height",
+					"weight",
+					"bmi",
+					"date_of_visit",
+					"referral_needed",
+					"referral_made_to",
+					"notes_support_care_provided",
+				],
 				order_by="idx asc",
 				ignore_permissions=True,
 			),
 			start=1,
 		):
-			precon_records.append({
-				"date": fu.date_of_visit,
-				"tag": f"Follow-up {i}",
-				"title": f"Preconception follow-up #{i}",
-				"kv": [
-					["BP", fu.bp or "—"], ["Temp", fu.temp or "—"], ["Heart rate", fu.hr or "—"],
-					["Resp. rate", fu.rr or "—"], ["Height", fu.height or "—"], ["Weight", fu.weight or "—"], ["BMI", fu.bmi or "—"],
-				],
-				"notes": [["Advice", fu.notes_support_care_provided]] if fu.notes_support_care_provided else [],
-				"flag": fu.referral_needed == "Yes",
-			})
+			precon_records.append(
+				{
+					"date": fu.date_of_visit,
+					"tag": f"Follow-up {i}",
+					"title": f"Preconception follow-up #{i}",
+					"kv": [
+						["BP", fu.bp or "—"],
+						["Temp", fu.temp or "—"],
+						["Heart rate", fu.hr or "—"],
+						["Resp. rate", fu.rr or "—"],
+						["Height", fu.height or "—"],
+						["Weight", fu.weight or "—"],
+						["BMI", fu.bmi or "—"],
+					],
+					"notes": [["Advice", fu.notes_support_care_provided]]
+					if fu.notes_support_care_provided
+					else [],
+					"flag": fu.referral_needed == "Yes",
+				}
+			)
 	if precon_records:
-		programmes.append({"key": "preconception", "label": "Preconception Care", "doctype": "Preconception Reg and Followup", "records": precon_records})
+		programmes.append(
+			{
+				"key": "preconception",
+				"label": "Preconception Care",
+				"doctype": "Preconception Reg and Followup",
+				"records": precon_records,
+			}
+		)
 
 	# Antenatal Care (ANC) - Pregnancy Registration, ANC Follow-up header + ANC Followup Child rows, Birth Registration
 	anc_records = []
@@ -562,29 +664,57 @@ def get_chw_programme_history(uhin):
 	for reg in frappe.get_all(
 		"Pregnancy Registration",
 		filters={"familymember_id": fm},
-		fields=["name", "lmp_date", "estimated_date_of_delivery", "trimester_at_registration", "gravida", "high_risk"],
+		fields=[
+			"name",
+			"lmp_date",
+			"estimated_date_of_delivery",
+			"trimester_at_registration",
+			"gravida",
+			"high_risk",
+		],
 		order_by="creation asc",
 		ignore_permissions=True,
 	):
 		anc_reg_names.append(reg.name)
-		anc_records.append({
-			"date": reg.lmp_date,
-			"tag": "Registration",
-			"title": "ANC registration",
-			"kv": [
-				["Record", reg.name], ["LMP", reg.lmp_date or "—"], ["EDD", reg.estimated_date_of_delivery or "—"],
-				["Trimester", reg.trimester_at_registration or "—"], ["Gravida", reg.gravida or "—"],
-			],
-			"flag": reg.high_risk == "Yes",
-		})
-		for hdr in frappe.get_all("ANC Follow-up", filters={"pregnant_id": reg.name}, fields=["name"], ignore_permissions=True):
+		anc_records.append(
+			{
+				"date": reg.lmp_date,
+				"tag": "Registration",
+				"title": "ANC registration",
+				"kv": [
+					["Record", reg.name],
+					["LMP", reg.lmp_date or "—"],
+					["EDD", reg.estimated_date_of_delivery or "—"],
+					["Trimester", reg.trimester_at_registration or "—"],
+					["Gravida", reg.gravida or "—"],
+				],
+				"flag": reg.high_risk == "Yes",
+			}
+		)
+		for hdr in frappe.get_all(
+			"ANC Follow-up", filters={"pregnant_id": reg.name}, fields=["name"], ignore_permissions=True
+		):
 			i = 0
 			for v in frappe.get_all(
 				"ANC Followup Child",
 				filters={"parent": hdr.name},
 				fields=[
-					"date", "bp", "weight", "height", "hr", "rr", "temp", "hemoglobin_level", "grbs", "edema", "anemia",
-					"good_fetal_movement", "reduced_fetal_movement", "patient_condition", "support_care_provided", "status",
+					"date",
+					"bp",
+					"weight",
+					"height",
+					"hr",
+					"rr",
+					"temp",
+					"hemoglobin_level",
+					"grbs",
+					"edema",
+					"anemia",
+					"good_fetal_movement",
+					"reduced_fetal_movement",
+					"patient_condition",
+					"support_care_provided",
+					"status",
 				],
 				order_by="idx asc",
 				ignore_permissions=True,
@@ -592,41 +722,74 @@ def get_chw_programme_history(uhin):
 				if v.status != "Completed":
 					continue
 				i += 1
-				fetal_movement = "Good" if v.good_fetal_movement else ("Reduced" if v.reduced_fetal_movement else "—")
-				anc_records.append({
-					"date": v.date,
-					"tag": f"Follow-up {i}",
-					"title": f"ANC follow-up #{i}",
-					"kv": [
-						["BP", v.bp or "—"], ["Weight", v.weight or "—"], ["Height", v.height or "—"],
-						["Heart rate", v.hr or "—"], ["Resp. rate", v.rr or "—"], ["Temp", v.temp or "—"],
-						["Hemoglobin", v.hemoglobin_level or "—"], ["Blood Sugar (GRBS)", v.grbs or "—"],
-						["Edema", v.edema or "—"], ["Anemia", v.anemia or "—"], ["Fetal Movement", fetal_movement],
-					],
-					"notes": [["Notes", v.support_care_provided]] if v.support_care_provided else [],
-					"flag": v.patient_condition == "Risk",
-				})
+				fetal_movement = (
+					"Good" if v.good_fetal_movement else ("Reduced" if v.reduced_fetal_movement else "—")
+				)
+				anc_records.append(
+					{
+						"date": v.date,
+						"tag": f"Follow-up {i}",
+						"title": f"ANC follow-up #{i}",
+						"kv": [
+							["BP", v.bp or "—"],
+							["Weight", v.weight or "—"],
+							["Height", v.height or "—"],
+							["Heart rate", v.hr or "—"],
+							["Resp. rate", v.rr or "—"],
+							["Temp", v.temp or "—"],
+							["Hemoglobin", v.hemoglobin_level or "—"],
+							["Blood Sugar (GRBS)", v.grbs or "—"],
+							["Edema", v.edema or "—"],
+							["Anemia", v.anemia or "—"],
+							["Fetal Movement", fetal_movement],
+						],
+						"notes": [["Notes", v.support_care_provided]] if v.support_care_provided else [],
+						"flag": v.patient_condition == "Risk",
+					}
+				)
 	if anc_reg_names:
 		for b in frappe.get_all(
 			"Birth Registration",
 			filters={"prid": ["in", anc_reg_names]},
-			fields=["name", "date_of_delivery", "birth_status", "baby_name", "gender", "birth_weight", "place_of_birth", "complication_identified"],
+			fields=[
+				"name",
+				"date_of_delivery",
+				"birth_status",
+				"baby_name",
+				"gender",
+				"birth_weight",
+				"place_of_birth",
+				"complication_identified",
+			],
 			order_by="date_of_delivery asc",
 			ignore_permissions=True,
 		):
-			anc_records.append({
-				"date": b.date_of_delivery,
-				"tag": "Delivery",
-				"title": "Birth Registration",
-				"kv": [
-					["Record", b.name], ["Outcome", b.birth_status or "—"], ["Baby", b.baby_name or "—"],
-					["Gender", b.gender or "—"], ["Birth weight", b.birth_weight or "—"], ["Place", b.place_of_birth or "—"],
-				],
-				"flag": b.complication_identified == "Yes",
-			})
+			anc_records.append(
+				{
+					"date": b.date_of_delivery,
+					"tag": "Delivery",
+					"title": "Birth Registration",
+					"kv": [
+						["Record", b.name],
+						["Outcome", b.birth_status or "—"],
+						["Baby", b.baby_name or "—"],
+						["Gender", b.gender or "—"],
+						["Birth weight", b.birth_weight or "—"],
+						["Place", b.place_of_birth or "—"],
+					],
+					"flag": b.complication_identified == "Yes",
+				}
+			)
 	if anc_records:
 		anc_records.sort(key=lambda r: str(r["date"] or ""))
-		programmes.append({"key": "anc", "label": "Antenatal Care (ANC)", "doctype": "Pregnancy Registration", "records": anc_records})
+		programmes.append(
+			{
+				"key": "anc",
+				"label": "Antenatal Care (ANC)",
+				"doctype": "Pregnancy Registration",
+				"records": anc_records,
+			}
+		)
 
 	# Postpartum Care
 	pp_records = []
@@ -637,35 +800,73 @@ def get_chw_programme_history(uhin):
 		order_by="date_of_visit asc",
 		ignore_permissions=True,
 	):
-		pp_records.append({"date": reg.date_of_visit, "tag": "Registration", "title": "Postpartum registration", "kv": [["Record", reg.name], ["Delivery date", reg.delivery_date or "—"]]})
+		pp_records.append(
+			{
+				"date": reg.date_of_visit,
+				"tag": "Registration",
+				"title": "Postpartum registration",
+				"kv": [["Record", reg.name], ["Delivery date", reg.delivery_date or "—"]],
+			}
+		)
 		for i, fu in enumerate(
 			frappe.get_all(
 				"Postpartum Followup",
 				filters={"parent": reg.name},
 				fields=[
-					"date_of_visit", "bp", "temp", "hr", "rr", "height", "weight", "bmi", "mother_condition",
-					"referral_needed", "referral_made_to", "baby_age", "baby_current_weight", "baby_length", "temp_bby", "rr_bby",
+					"date_of_visit",
+					"bp",
+					"temp",
+					"hr",
+					"rr",
+					"height",
+					"weight",
+					"bmi",
+					"mother_condition",
+					"referral_needed",
+					"referral_made_to",
+					"baby_age",
+					"baby_current_weight",
+					"baby_length",
+					"temp_bby",
+					"rr_bby",
 				],
 				order_by="idx asc",
 				ignore_permissions=True,
 			),
 			start=1,
 		):
-			pp_records.append({
-				"date": fu.date_of_visit,
-				"tag": f"Follow-up {i}",
-				"title": f"Postpartum follow-up #{i}",
-				"kv": [
-					["BP", fu.bp or "—"], ["Temp", fu.temp or "—"], ["Heart rate", fu.hr or "—"],
-					["Resp. rate", fu.rr or "—"], ["Height", fu.height or "—"], ["Weight", fu.weight or "—"], ["BMI", fu.bmi or "—"],
-					["Baby Age", fu.baby_age or "—"], ["Baby Weight", fu.baby_current_weight or "—"],
-					["Baby Length", fu.baby_length or "—"], ["Baby Temp", fu.temp_bby or "—"], ["Baby Resp. rate", fu.rr_bby or "—"],
-				],
-				"notes": [["Referred to", fu.referral_made_to]] if fu.referral_made_to else [],
-				"flag": fu.mother_condition == "Risk",
-			})
+			pp_records.append(
+				{
+					"date": fu.date_of_visit,
+					"tag": f"Follow-up {i}",
+					"title": f"Postpartum follow-up #{i}",
+					"kv": [
+						["BP", fu.bp or "—"],
+						["Temp", fu.temp or "—"],
+						["Heart rate", fu.hr or "—"],
+						["Resp. rate", fu.rr or "—"],
+						["Height", fu.height or "—"],
+						["Weight", fu.weight or "—"],
+						["BMI", fu.bmi or "—"],
+						["Baby Age", fu.baby_age or "—"],
+						["Baby Weight", fu.baby_current_weight or "—"],
+						["Baby Length", fu.baby_length or "—"],
+						["Baby Temp", fu.temp_bby or "—"],
+						["Baby Resp. rate", fu.rr_bby or "—"],
+					],
+					"notes": [["Referred to", fu.referral_made_to]] if fu.referral_made_to else [],
+					"flag": fu.mother_condition == "Risk",
+				}
+			)
 	if pp_records:
-		programmes.append({"key": "postpartum", "label": "Postpartum Care", "doctype": "Postpartum Reg and Followup", "records": pp_records})
+		programmes.append(
+			{
+				"key": "postpartum",
+				"label": "Postpartum Care",
+				"doctype": "Postpartum Reg and Followup",
+				"records": pp_records,
+			}
+		)
 
 	return {
 		"linked": True,

@@ -345,7 +345,6 @@ const adm = reactive({
 	police_intimation_datetime: "",
 });
 
-
 const wardBeds = ref([]);
 const roomBeds = ref([]);
 const roomInfo = ref(null);
