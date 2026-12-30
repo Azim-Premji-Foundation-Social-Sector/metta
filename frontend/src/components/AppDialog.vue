@@ -9,14 +9,14 @@
 				role="dialog"
 				aria-modal="true"
 				:aria-label="title"
-				class="w-full rounded-xl bg-white shadow-xl"
+				class="w-full overflow-hidden rounded-xl bg-white shadow-xl"
 				:class="SIZES[size] || SIZES.md"
 			>
-				<div class="flex items-center justify-between border-b border-gray-200 px-5 py-4">
-					<h2 class="text-lg font-semibold text-gray-900">{{ title }}</h2>
+				<div class="hm-subhead hm-band flex items-center justify-between px-5 py-4">
+					<h2 class="text-lg font-semibold">{{ title }}</h2>
 					<button
 						type="button"
-						class="flex h-9 w-9 items-center justify-center rounded-lg text-gray-600 hover:bg-gray-100"
+						class="flex h-9 w-9 items-center justify-center rounded-lg hover:bg-black/5"
 						aria-label="Close"
 						@click="$emit('update:modelValue', false)"
 					>
@@ -34,7 +34,7 @@
 						</svg>
 					</button>
 				</div>
-				<div class="max-h-[70vh] overflow-y-auto px-5 py-4">
+				<div class="max-h-[80vh] overflow-y-auto px-5 py-4">
 					<slot />
 				</div>
 				<div

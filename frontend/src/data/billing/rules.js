@@ -14,7 +14,10 @@ export const RECEIPT = "metta.purchase_order.doctype.purchase_receipt.purchase_r
 export const OPTIONS = {
 	bill_type: ["", "Pharmacy", "Service", "Mixed"],
 	charity_scope: ["Both", "Pharmacy", "Service"],
-	payment_mode: ["", "Cash", "UPI", "Card", "Credit - Corporate"],
+	payment_mode: ["", "Cash", "UPI", "Card", "Credit - Corporate", "Split"],
+	// The modes staff can actually pick when adding a payment row - "Split" is
+	// a derived label, never something picked directly.
+	billing_payment_mode: ["Cash", "UPI", "Card", "Credit - Corporate"],
 	advance_payment_mode: ["Cash", "UPI", "Card"],
 	return_payment_mode: ["", "Cash", "Credit"],
 	return_status: ["Draft", "Submitted", "Cancelled"],
@@ -132,9 +135,34 @@ export function calculateTotals(doc, state) {
 	const newDue = round2(flt(doc.payable_amount) - flt(doc.advance_adjusted));
 	doc.amount_due = newDue;
 	if (doc.registration_category === "IP") doc.advance_available = advanceAvailable(doc, state);
-	// Amount Collected Now defaults to fully collected; it only follows Amount
-	// Due when Amount Due itself changed, so a typed partial payment survives.
-	if (newDue !== previousDue) doc.amount_collected = newDue;
+	// Payment Breakdown (Add-Tender screen) takes over amount_collected the
+	// moment it has rows - same precedence as Billing.apply_payment_breakdown
+	// server-side. Left empty, Amount Collected Now keeps the old behaviour:
+	// defaults to fully collected, only following Amount Due when Amount Due
+	// itself changed, so a typed partial payment survives.
+	if (doc.payments && doc.payments.length) {
+		calculatePaymentBreakdown(doc);
+	} else if (newDue !== previousDue) {
+		doc.amount_collected = newDue;
+	}
+}
+
+// Billing.apply_payment_breakdown: Amount Collected Now = sum of Payment
+// Breakdown rows; Payment Mode becomes the one mode used, or "Split" once
+// more than one was.
+export function calculatePaymentBreakdown(doc) {
+	if (!doc.payments || !doc.payments.length) return;
+	doc.amount_collected = round2(doc.payments.reduce((sum, row) => sum + flt(row.amount), 0));
+	const modesUsed = new Set(doc.payments.map((row) => row.payment_mode));
+	doc.payment_mode = modesUsed.size === 1 ? [...modesUsed][0] : "Split";
+}
+
+// remaining_to_collect: what the Add-Tender screen still needs from the
+// patient - never negative, so a stray over-entry doesn't invite a negative
+// prefill on the next tender.
+export function remainingToCollect(doc) {
+	const collected = (doc.payments || []).reduce((sum, row) => sum + flt(row.amount), 0);
+	return Math.max(round2(flt(doc.amount_due) - collected), 0);
 }
 
 // auto_apply_advance: an IP bill uses the advance up to the Payable Amount,
@@ -186,8 +214,10 @@ export function billingMissing(doc) {
 	const empty = (v) => v === null || v === undefined || v === "";
 	if (empty(doc.bill_type)) m.push("Bill Type");
 	if (empty(doc.sale_datetime)) m.push("Sale Date & Time");
-	if (doc.payment_mode === "Credit - Corporate" && empty(doc.corporate_customer))
-		m.push("Corporate Customer");
+	const usesCorporateCredit =
+		doc.payment_mode === "Credit - Corporate" ||
+		(doc.payments || []).some((row) => row.payment_mode === "Credit - Corporate");
+	if (usesCorporateCredit && empty(doc.corporate_customer)) m.push("Corporate Customer");
 	const tables = [];
 	if (["Pharmacy", "Mixed"].includes(doc.bill_type))
 		tables.push(["pharmacy_items", "Pharmacy Items"]);

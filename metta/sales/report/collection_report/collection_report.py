@@ -61,17 +61,49 @@ def get_data(filters):
 			-- not against "gross_amt - charity" (which only holds true for a
 			-- real Charity discount, not an Increase).
 			SUM(payable_amount) AS payable_amt,
-			-- amount_collected, not net_amount - a bill fully (or partly)
-			-- covered by Advance Adjusted still keeps whatever Payment Mode
-			-- was picked, even though nothing (or only part) was actually
-			-- collected that way; summing net_amount here would double-count
-			-- that same money under both Adv/IP and Cash/Card/Gpay/Credit Bills.
-			SUM(CASE WHEN payment_mode = 'Card' THEN amount_collected ELSE 0 END) AS card,
-			SUM(CASE WHEN payment_mode = 'UPI' THEN amount_collected ELSE 0 END) AS gpay,
-			SUM(CASE WHEN payment_mode = 'Credit - Corporate' THEN amount_collected ELSE 0 END) AS credit_bills,
 			SUM(advance_adjusted) AS adv_ip
 		FROM `tabBilling`
 		WHERE docstatus = 1 {bill_conditions}
+		GROUP BY owner
+		""",
+		bill_values,
+		as_dict=True,
+	)
+
+	# Card/UPI/Credit Bills are read from each bill's own Payment Breakdown
+	# (Billing Payment child rows) when it has one - a bill split Cash+UPI
+	# only has its UPI leg counted here, same as if it had been one whole
+	# UPI bill. A bill with no breakdown rows at all (every bill before this
+	# feature existed, and any made without using the Add-Tender screen)
+	# falls back to its own single Payment Mode/Amount Collected Now, exactly
+	# as this report always worked. Never both at once for the same bill -
+	# that would double-count it.
+	#
+	# amount_collected, not net_amount - a bill fully (or partly) covered by
+	# Advance Adjusted still keeps whatever Payment Mode was picked, even
+	# though nothing (or only part) was actually collected that way; summing
+	# net_amount here would double-count that same money under both Adv/IP
+	# and Cash/Card/Gpay/Credit Bills.
+	payment_breakdown = frappe.db.sql(
+		f"""
+		SELECT
+			owner,
+			SUM(CASE WHEN payment_mode = 'Card' THEN amount ELSE 0 END) AS card,
+			SUM(CASE WHEN payment_mode = 'UPI' THEN amount ELSE 0 END) AS gpay,
+			SUM(CASE WHEN payment_mode = 'Credit - Corporate' THEN amount ELSE 0 END) AS credit_bills
+		FROM (
+			SELECT b.owner AS owner, bp.payment_mode AS payment_mode, bp.amount AS amount
+			FROM `tabBilling Payment` bp
+			INNER JOIN `tabBilling` b ON b.name = bp.parent
+			WHERE b.docstatus = 1 {bill_conditions}
+
+			UNION ALL
+
+			SELECT b.owner AS owner, b.payment_mode AS payment_mode, b.amount_collected AS amount
+			FROM `tabBilling` b
+			WHERE b.docstatus = 1 {bill_conditions}
+				AND NOT EXISTS (SELECT 1 FROM `tabBilling Payment` bp2 WHERE bp2.parent = b.name)
+		) combined
 		GROUP BY owner
 		""",
 		bill_values,
@@ -130,6 +162,10 @@ def get_data(filters):
 	# versa, still needs a row - neither side of this merge is allowed to
 	# silently drop them.
 	rows_by_user = {row.owner: row for row in bills}
+	for row in payment_breakdown:
+		entry = rows_by_user.setdefault(row.owner, frappe._dict())
+		for field in ("card", "gpay", "credit_bills"):
+			entry[field] = flt(entry.get(field)) + flt(row.get(field))
 	for row in returns:
 		entry = rows_by_user.setdefault(row.owner, frappe._dict())
 		entry.sales_ret = row.sales_ret

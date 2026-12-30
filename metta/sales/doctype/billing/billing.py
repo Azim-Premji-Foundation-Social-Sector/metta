@@ -26,10 +26,15 @@ class Billing(Document):
 		self.set_pharmacy_warehouse()
 		self.validate_warehouse()
 
+		self.apply_payment_breakdown()
+
 		# mandatory_depends_on only blocks the Save button in the browser -
 		# it isn't checked by Frappe's server-side mandatory-field validation,
 		# so API calls/imports could skip this without a check here.
-		if self.payment_mode == "Credit - Corporate" and not self.corporate_customer:
+		uses_corporate_credit = self.payment_mode == "Credit - Corporate" or any(
+			row.payment_mode == "Credit - Corporate" for row in self.payments
+		)
+		if uses_corporate_credit and not self.corporate_customer:
 			frappe.throw(
 				_("Corporate Customer is mandatory when Payment Mode is Credit - Corporate."),
 				title=_("Corporate Customer Required"),
@@ -160,6 +165,27 @@ class Billing(Document):
 
 		self.validate_advance_adjustment()
 		self.validate_amount_collected()
+
+	def apply_payment_breakdown(self):
+		# Payment Breakdown (the Add-Tender screen in the Vue frontend) is
+		# optional - leaving it empty keeps the old single Payment Mode +
+		# Amount Collected Now behaviour exactly as it was, for every existing
+		# bill, test, and API caller that only ever set those two fields
+		# directly. It only takes over once it actually has rows.
+		if not self.payments:
+			return
+
+		for row in self.payments:
+			if flt(row.amount) <= 0:
+				frappe.throw(
+					_("Row {0}: Payment amount must be greater than 0.").format(row.idx),
+					title=_("Invalid Payment Row"),
+				)
+
+		self.amount_collected = flt(sum(flt(row.amount) for row in self.payments), 2)
+
+		modes_used = {row.payment_mode for row in self.payments}
+		self.payment_mode = modes_used.pop() if len(modes_used) == 1 else "Split"
 
 	def validate_amount_collected(self):
 		# Defaults to fully collected (today's normal case) unless someone

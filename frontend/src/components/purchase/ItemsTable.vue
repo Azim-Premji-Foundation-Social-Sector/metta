@@ -118,7 +118,7 @@
 			+ Add row
 		</button>
 
-		<AppDialog v-model="dialogOpen" :title="`${df.label} — row ${editing + 1}`">
+		<AppDialog v-model="dialogOpen" size="xl" :title="`${df.label} — row ${editing + 1}`">
 			<div v-if="editRow" class="grid grid-cols-1 gap-4 sm:grid-cols-2">
 				<template v-for="cdf in dialogFields" :key="cdf.fieldname">
 					<SubHeading

@@ -106,6 +106,7 @@
 				:step="step"
 				:maxlength="df.fieldtype === 'Data' && df.length ? df.length : undefined"
 				:class="boxClass"
+				autocomplete="off"
 				@input="onInput($event.target.value)"
 			/>
 		</template>

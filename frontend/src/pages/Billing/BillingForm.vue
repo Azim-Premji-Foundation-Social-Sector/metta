@@ -361,40 +361,156 @@
 					</div>
 
 					<div class="flex flex-col gap-3">
-						<div>
-							<label for="b-coll" class="ctl-label mb-1 block"
-								>Amount Collected Now</label
+						<!-- Bills saved before the Add-Tender screen existed keep the old
+						     single Mode + Amount editor. -->
+						<template v-if="legacySinglePayment">
+							<div>
+								<label for="b-coll" class="ctl-label mb-1 block"
+									>Amount Collected Now</label
+								>
+								<input
+									id="b-coll"
+									type="number"
+									step="any"
+									min="0"
+									:value="doc.amount_collected"
+									:readonly="ro"
+									class="ctl text-right tabular-nums read-only:bg-gray-50"
+									@change="doc.amount_collected = toNum($event.target.value)"
+								/>
+							</div>
+							<div v-if="flt(doc.payable_amount) > 0">
+								<label for="b-mode" class="ctl-label mb-1 block">Payment Mode</label>
+								<select
+									id="b-mode"
+									:value="doc.payment_mode || ''"
+									:disabled="ro"
+									class="ctl disabled:bg-gray-50"
+									@change="
+										doc.payment_mode = $event.target.value;
+										calc();
+									"
+								>
+									<option v-for="o in OPTIONS.payment_mode" :key="o" :value="o">
+										{{ o || "—" }}
+									</option>
+								</select>
+							</div>
+						</template>
+
+						<!-- Add-Tender payment entry -->
+						<template v-else-if="flt(doc.payable_amount) > 0">
+							<div class="rounded-md bg-brand-50 px-3 py-2.5 text-center">
+								<div
+									class="text-[11px] font-semibold uppercase tracking-wide text-brand-700/80"
+								>
+									Remaining to Collect
+								</div>
+								<div class="text-lg font-bold text-brand-700 tabular-nums">
+									{{ money(remaining) }}
+								</div>
+							</div>
+							<div class="flex items-center justify-between text-sm">
+								<span class="text-gray-600">Amount Collected Now</span>
+								<span class="font-semibold tabular-nums">{{
+									money(doc.amount_collected)
+								}}</span>
+							</div>
+
+							<div v-if="doc.payments.length" class="flex flex-col gap-1.5">
+								<div
+									v-for="(row, idx) in doc.payments"
+									:key="idx"
+									class="flex items-center justify-between rounded-md border-l-[3px] border-brand-700 bg-gray-50 px-3 py-2 text-sm"
+								>
+									<span>
+										{{ row.payment_mode }}
+										<span
+											v-if="row.reference_no"
+											class="text-xs text-gray-500"
+											>· {{ row.reference_no }}</span
+										>
+									</span>
+									<span class="flex items-center gap-3">
+										<span class="tabular-nums">{{ money(row.amount) }}</span>
+										<button
+											v-if="!ro"
+											type="button"
+											class="text-xs font-semibold text-red-600 hover:underline"
+											@click="removeTender(idx)"
+										>
+											Remove
+										</button>
+									</span>
+								</div>
+							</div>
+
+							<div v-if="!ro && remaining > 0" class="grid grid-cols-4 gap-1.5">
+								<button
+									v-for="mode in OPTIONS.billing_payment_mode"
+									:key="mode"
+									type="button"
+									class="rounded-md border border-gray-300 bg-white px-1 py-2 text-xs font-semibold hover:border-brand-700 hover:bg-brand-50"
+									@click="startTender(mode)"
+								>
+									{{ mode }}
+								</button>
+							</div>
+
+							<div
+								v-if="activeTenderMode"
+								class="flex flex-col gap-1.5 rounded-md border border-gray-200 p-2.5"
 							>
-							<input
-								id="b-coll"
-								type="number"
-								step="any"
-								min="0"
-								:value="doc.amount_collected"
-								:readonly="ro"
-								class="ctl text-right tabular-nums read-only:bg-gray-50"
-								@change="doc.amount_collected = toNum($event.target.value)"
-							/>
-						</div>
-						<div v-if="flt(doc.payable_amount) > 0">
-							<label for="b-mode" class="ctl-label mb-1 block">Payment Mode</label>
-							<select
-								id="b-mode"
-								:value="doc.payment_mode || ''"
-								:disabled="ro"
-								class="ctl disabled:bg-gray-50"
-								@change="
-									doc.payment_mode = $event.target.value;
-									calc();
-								"
+								<div class="text-xs font-semibold text-gray-600">
+									{{ activeTenderMode }} amount
+								</div>
+								<div class="flex gap-1.5">
+									<input
+										type="number"
+										step="any"
+										min="0"
+										v-model.number="tenderAmount"
+										class="ctl text-right tabular-nums"
+										autofocus
+										@keyup.enter="addTender"
+									/>
+									<button
+										type="button"
+										class="h-9 shrink-0 rounded-md bg-brand-700 px-3 text-sm font-semibold text-white hover:bg-brand-800"
+										@click="addTender"
+									>
+										Add
+									</button>
+								</div>
+								<input
+									v-if="activeTenderMode === 'UPI' || activeTenderMode === 'Card'"
+									type="text"
+									v-model="tenderRef"
+									placeholder="Reference No. (optional)"
+									class="ctl text-sm"
+								/>
+								<button
+									type="button"
+									class="self-start text-xs text-gray-500 hover:underline"
+									@click="cancelTender"
+								>
+									Cancel
+								</button>
+							</div>
+
+							<div
+								v-if="remaining === 0 && doc.payments.length"
+								class="text-sm font-semibold text-brand-700"
 							>
-								<option v-for="o in OPTIONS.payment_mode" :key="o" :value="o">
-									{{ o || "—" }}
-								</option>
-							</select>
-						</div>
+								✓ Fully collected — {{ money(doc.amount_collected) }}
+							</div>
+						</template>
+
 						<QueryLink
-							v-if="doc.payment_mode === 'Credit - Corporate'"
+							v-if="
+								doc.payment_mode === 'Credit - Corporate' ||
+								(doc.payments || []).some((r) => r.payment_mode === 'Credit - Corporate')
+							"
 							id="b-corp"
 							label="Corporate Customer"
 							doctype="Corporate Customer"
@@ -473,6 +589,8 @@ import {
 	lowAdvanceWarning,
 	ensureBillTypeIncludes,
 	billingMissing,
+	calculatePaymentBreakdown,
+	remainingToCollect,
 } from "@/data/billing/rules";
 import {
 	getPerms,
@@ -505,6 +623,11 @@ const busy = ref(false);
 const tried = ref(false);
 const pickOpen = ref(false);
 const picked = ref("");
+
+// Add-Tender payment entry (doc.payments)
+const activeTenderMode = ref("");
+const tenderAmount = ref(null);
+const tenderRef = ref("");
 
 const isNew = computed(() => props.name === "new" || !!doc.value?.__islocal);
 const canWrite = computed(() => (isNew.value ? perms.value.create : perms.value.write));
@@ -539,6 +662,51 @@ const canAutoApply = computed(
 	() => !ro.value && state.advanceBalance && flt(state.advanceBalance.balance) > 0
 );
 const missing = computed(() => (doc.value ? billingMissing(doc.value) : []));
+const remaining = computed(() => (doc.value ? remainingToCollect(doc.value) : 0));
+// An old bill saved before Payment Breakdown existed - shown as a plain
+// read-only line instead of the Add-Tender screen.
+const legacySinglePayment = computed(
+	() => !!doc.value && !(doc.value.payments || []).length && !!doc.value.payment_mode
+);
+
+function startTender(mode) {
+	if (ro.value) return;
+	activeTenderMode.value = mode;
+	tenderAmount.value = remaining.value;
+	tenderRef.value = "";
+}
+
+function cancelTender() {
+	activeTenderMode.value = "";
+	tenderAmount.value = null;
+	tenderRef.value = "";
+}
+
+function addTender() {
+	const amount = flt(tenderAmount.value);
+	if (!(amount > 0) || amount > remaining.value + 0.01) return;
+	doc.value.payments.push({
+		payment_mode: activeTenderMode.value,
+		amount,
+		reference_no: tenderRef.value || null,
+	});
+	calc();
+	cancelTender();
+}
+
+function removeTender(idx) {
+	if (ro.value) return;
+	doc.value.payments.splice(idx, 1);
+	// calculateTotals only recomputes Amount Collected/Payment Mode from
+	// Payment Breakdown while it still has rows - removing the last one has
+	// to reset them itself, back to "nothing collected yet" rather than
+	// leaving the just-removed tender's stale figures in place.
+	if (!doc.value.payments.length) {
+		doc.value.amount_collected = 0;
+		doc.value.payment_mode = "";
+	}
+	calc();
+}
 const dirty = computed(
 	() => !!doc.value && JSON.stringify(toPayload(doc.value)) !== snapshot.value
 );

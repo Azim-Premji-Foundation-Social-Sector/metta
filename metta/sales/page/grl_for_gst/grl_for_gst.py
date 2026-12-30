@@ -62,7 +62,10 @@ def _get_sales_rows(from_datetime, to_datetime, warehouse):
 		SELECT
 			'Billing' AS doc_type, b.name AS doc_no, b.sale_datetime AS doc_date,
 			b.warehouse, b.customer_name AS party, cc.gst_number AS gstin,
-			(b.payment_mode = 'Credit - Corporate') AS is_b2b,
+			-- Corporate Customer being set, not Payment Mode - a bill split
+			-- across Cash + Credit - Corporate still has Payment Mode "Split",
+			-- but it's still genuinely B2B for GST purposes.
+			(b.corporate_customer IS NOT NULL) AS is_b2b,
 			bi.item, bi.item_name, TRIM(BOTH '\t' FROM TRIM(i.hsn_code)) AS hsn_code, hsn.description AS hsn_description,
 			bi.qty, bi.rate, bi.amount, bi.gst_percent, bi.gst_amount
 		FROM `tabSales Bill Item` bi

@@ -129,3 +129,36 @@ class IntegrationTestBilling(IntegrationTestCase):
 
 		with self.assertRaisesRegex(frappe.ValidationError, "Corporate Customer is mandatory"):
 			bill.insert()
+
+	def test_split_payment_sums_into_amount_collected(self):
+		bill = make_service_bill([(self.consultation, 1, 500)], payment_mode=None)
+		bill.append("payments", {"payment_mode": "Cash", "amount": 300})
+		bill.append("payments", {"payment_mode": "UPI", "amount": 200, "reference_no": "UPI/123"})
+		bill.insert()
+
+		self.assertEqual(bill.amount_collected, 500)
+		self.assertEqual(bill.payment_mode, "Split")
+
+	def test_split_payment_cannot_exceed_amount_due(self):
+		bill = make_service_bill([(self.consultation, 1, 500)], payment_mode=None)
+		bill.append("payments", {"payment_mode": "Cash", "amount": 300})
+		bill.append("payments", {"payment_mode": "UPI", "amount": 300})
+
+		with self.assertRaisesRegex(frappe.ValidationError, "cannot exceed Amount Due"):
+			bill.insert()
+
+	def test_single_mode_payment_breakdown_keeps_that_mode(self):
+		bill = make_service_bill([(self.consultation, 1, 250)], payment_mode=None)
+		bill.append("payments", {"payment_mode": "Cash", "amount": 250})
+		bill.insert()
+
+		self.assertEqual(bill.amount_collected, 250)
+		self.assertEqual(bill.payment_mode, "Cash")
+
+	def test_split_payment_with_credit_corporate_needs_corporate_customer(self):
+		bill = make_service_bill([(self.consultation, 1, 500)], payment_mode=None)
+		bill.append("payments", {"payment_mode": "Cash", "amount": 300})
+		bill.append("payments", {"payment_mode": "Credit - Corporate", "amount": 200})
+
+		with self.assertRaisesRegex(frappe.ValidationError, "Corporate Customer is mandatory"):
+			bill.insert()
