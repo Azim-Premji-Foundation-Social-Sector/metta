@@ -3,6 +3,7 @@
 // mirrors - change both together. The server stays authoritative: every
 // figure here is recomputed by validate() on save.
 import { flt } from "@/data/registrationRules";
+import { session } from "@/data/session";
 
 export const BILLING = "metta.sales.doctype.billing.billing";
 export const ADVANCE = "metta.sales.doctype.patient_advance.patient_advance";
@@ -12,7 +13,7 @@ export const RECEIPT = "metta.purchase_order.doctype.purchase_receipt.purchase_r
 
 // Select options, copied from the doctype JSON.
 export const OPTIONS = {
-	bill_type: ["", "Pharmacy", "Service", "Mixed"],
+	bill_type: ["", "Pharmacy", "Service"],
 	charity_scope: ["Both", "Pharmacy", "Service"],
 	payment_mode: ["", "Cash", "UPI", "Card", "Credit - Corporate"],
 	advance_payment_mode: ["Cash", "UPI", "Card"],
@@ -172,11 +173,26 @@ export function lowAdvanceWarning(state) {
 		: "";
 }
 
-// ensure_bill_type_includes: widens Bill Type only as far as needed.
+// ensure_bill_type_includes: no Mixed bill any more - a blank Bill Type
+// takes this kind, a bill of the other kind returns false (skip the row).
 export function ensureBillTypeIncludes(doc, kind) {
 	const bt = doc.bill_type;
-	if (bt === kind || bt === "Mixed") return;
-	doc.bill_type = bt ? "Mixed" : kind;
+	if (bt === kind || bt === "Mixed") return true;
+	if (bt) return false;
+	doc.bill_type = kind;
+	return true;
+}
+
+// allowed_bill_types (billing.py): the pharmacy bills medicines, Billing
+// Staff (service counter) bills everything else.
+export function billTypesForRole() {
+	const roles = session.roles || [];
+	if (["System Manager", "Account Staff", "Management"].some((r) => roles.includes(r)))
+		return ["Pharmacy", "Service"];
+	const types = [];
+	if (roles.includes("Pharmacy Staff")) types.push("Pharmacy");
+	if (roles.includes("Billing Staff")) types.push("Service");
+	return types.length ? types : ["Pharmacy", "Service"];
 }
 
 // Billing's Desk mandatory checks (reqd + mandatory_depends_on), including

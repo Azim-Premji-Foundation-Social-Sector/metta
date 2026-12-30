@@ -76,6 +76,7 @@ frappe.ui.form.on("Billing", {
 		frm.fields_dict.ip_id.set_disp_area = show_id_not_title;
 	},
 	refresh(frm) {
+		set_bill_type_for_role(frm);
 		if (!frm.is_new()) {
 			frm.add_custom_button(__("Print"), () =>
 				metta.print_preview.show(frm, "Billing Receipt", { title: __("Patient Bill") })
@@ -780,12 +781,35 @@ function show_advance_low_balance_indicator(frm, balance) {
 }
 
 function ensure_bill_type_includes(frm, kind) {
-	// kind is "Pharmacy" or "Service" - widens Bill Type only as far as
-	// needed to reveal that section (Pharmacy+Service both present -> Mixed),
-	// never narrows a choice that already covers it.
+	// kind is "Pharmacy" or "Service". There is no Mixed bill any more (the
+	// two counters bill separately), so a blank Bill Type takes this kind
+	// and a bill of the other kind says no - the caller then skips the row.
 	const bt = frm.doc.bill_type;
-	if (bt === kind || bt === "Mixed") return;
-	frm.set_value("bill_type", bt ? "Mixed" : kind);
+	if (bt === kind || bt === "Mixed") return true;
+	if (bt) return false;
+	frm.set_value("bill_type", kind);
+	return true;
+}
+
+function bill_types_for_role() {
+	// Same rule as allowed_bill_types() in billing.py.
+	const roles = frappe.user_roles || [];
+	if (["System Manager", "Account Staff", "Management"].some((r) => roles.includes(r)))
+		return ["Pharmacy", "Service"];
+	const types = [];
+	if (roles.includes("Pharmacy Staff")) types.push("Pharmacy");
+	if (roles.includes("Billing Staff")) types.push("Service");
+	return types.length ? types : ["Pharmacy", "Service"];
+}
+
+function set_bill_type_for_role(frm) {
+	// Only this user's own bill types in the dropdown; with just one, a new
+	// bill starts on it, so the counter never has to pick.
+	if (frm.doc.docstatus !== 0 || frm.doc.bill_type === "Mixed") return;
+	const types = bill_types_for_role();
+	frm.set_df_property("bill_type", "options", ["", ...types].join("\n"));
+	if (frm.is_new() && !frm.doc.bill_type && types.length === 1)
+		frm.set_value("bill_type", types[0]);
 }
 
 function suggest_registration_charity(frm) {
@@ -818,9 +842,8 @@ function add_admission_charge_if_due(frm) {
 		callback(r) {
 			if (!r.message) return;
 			// It's a charge, not a stock item - Service Items, not Pharmacy
-			// Items. Make sure Bill Type actually reveals that section, since
-			// this row is about to land in it regardless of what's picked.
-			ensure_bill_type_includes(frm, "Service");
+			// Items. A pharmacy bill leaves it for the service counter's bill.
+			if (!ensure_bill_type_includes(frm, "Service")) return;
 			// Reuse an existing blank row in that table if one's already
 			// sitting there empty, rather than adding a second row next to it.
 			const blank_row = (frm.doc.service_items || []).find((row) => !row.item);
@@ -842,7 +865,7 @@ function offer_pending_consultations(frm) {
 
 	frappe.call({
 		method: "metta.sales.doctype.billing.billing.get_unbilled_consultations_for_patient",
-		args: { patient: frm.doc.patient },
+		args: { patient: frm.doc.patient, bill_type: frm.doc.bill_type || null },
 		callback(r) {
 			const consultations = r.message || [];
 			if (!consultations.length) return;
@@ -1119,10 +1142,15 @@ function load_consultation_items(frm, consultation) {
 
 	frappe.call({
 		method: "metta.sales.doctype.billing.billing.get_billing_items_for_consultation",
-		args: { consultation },
+		args: { consultation, bill_type: frm.doc.bill_type || null },
 		callback(r) {
 			if (!r.message) return;
 			const data = r.message;
+			// One bill per counter: keep only this bill type's items.
+			const kind =
+				frm.doc.bill_type || (data.pharmacy_items.length ? "Pharmacy" : "Service");
+			if (kind === "Pharmacy") data.service_items = [];
+			else data.pharmacy_items = [];
 			frm.set_value("doctor_consultation", consultation);
 			frm.set_value("prescribed_by", data.doctor);
 			frm.set_value("billing_category", data.billing_category);

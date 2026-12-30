@@ -200,6 +200,13 @@ const GROUPS = [
 	{
 		label: "Pharmacy & Stores",
 		items: [
+			{
+				label: "Pharmacy Billing",
+				to: { name: "PharmacyCounter" },
+				roles: ["Pharmacy Staff"],
+				match: ["PharmacyCounter", "PharmacyBill"],
+				icon: "receipt-text",
+			},
 			home("pharmacy", "PharmacyHome", ["StockLookup"]),
 			section("store"),
 			section("warehouse"),

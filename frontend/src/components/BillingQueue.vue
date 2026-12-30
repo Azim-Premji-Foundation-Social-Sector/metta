@@ -207,6 +207,7 @@ import { useRoute, useRouter } from "vue-router";
 import DataList from "@/components/DataList.vue";
 import LucideIcon from "@/components/LucideIcon.vue";
 import { api, errorText } from "@/data/api";
+import { billTypesForRole } from "@/data/billing/rules";
 
 const route = useRoute();
 const router = useRouter();
@@ -225,8 +226,14 @@ const TABS = [
 
 // The picked tab lives in the URL (its own key, beside the section page's
 // `list`), so Back from a bill returns to the same tab.
+// Medicines are billed at the pharmacy counter, so the service counter
+// (Billing Staff) sees only the lab queue and the bills.
+const canBillMedicines = billTypesForRole().includes("Pharmacy");
 const view = computed({
-	get: () => (["med", "lab", "all"].includes(route.query.queue) ? route.query.queue : "med"),
+	get: () => {
+		const keys = canBillMedicines ? ["med", "lab", "all"] : ["lab", "all"];
+		return keys.includes(route.query.queue) ? route.query.queue : keys[0];
+	},
 	set: (v) => router.replace({ query: { ...route.query, queue: v } }),
 });
 
@@ -271,7 +278,7 @@ const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const waited = (min) => (min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${min % 60} min`);
 const from = (r) =>
 	[r.doctor, r.is_ip ? `IP${r.bed ? ` ${r.bed}` : ""}` : "OP"].filter(Boolean).join(" · ");
-// One bill clears both lists, so each row says what else the patient is waiting to pay for.
+// Each row says what else the patient is waiting to pay for (at the other counter).
 const also = (r) => {
 	if (view.value === "lab") return r.medicines ? `+ ${plural(r.medicines, "medicine")}` : "";
 	return r.tests.length ? `+ ${plural(r.tests.length, "lab test")}` : "";
@@ -283,7 +290,10 @@ const billRoute = (r) =>
 		: {
 				name: "BillingForm",
 				params: { name: "new" },
-				query: { doctor_consultation: r.consultation },
+				query: {
+					doctor_consultation: r.consultation,
+					bill_type: view.value === "lab" ? "Service" : "Pharmacy",
+				},
 		  };
 
 const COLS = ["Patient", "UHIN", "From"];
@@ -311,7 +321,7 @@ const tabs = computed(() => {
 			rows: d.lab,
 		},
 		{ key: "all", label: "All bills", icon: "receipt-text" },
-	];
+	].filter((t) => canBillMedicines || t.key !== "med");
 });
 const current = computed(
 	() => tabs.value.find((t) => t.key === view.value && t.rows) || tabs.value[0]

@@ -10,7 +10,7 @@ const LANDING = [
 	{ roles: ["Nurse"], to: { name: "NurseList" } },
 	{ roles: ["Lab Staff", "Lab Verifier"], to: { name: "LabWorklist" } },
 	{ roles: ["Billing Staff"], to: { name: "SectionPage", params: { section: "billing" } } },
-	{ roles: ["Pharmacy Staff"], to: { name: "PharmacyHome" } },
+	{ roles: ["Pharmacy Staff"], to: { name: "PharmacyCounter" } },
 	{
 		roles: ["Store Staff", "Purchase Approver"],
 		to: { name: "SectionPage", params: { section: "store" } },

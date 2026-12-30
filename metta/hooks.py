@@ -19,6 +19,7 @@ fixtures = [
 					"Patient Registration Receipt",
 					"Discharge Bill",
 					"Billing Receipt",
+					"Pharmacy Bill A5",
 					"Doctor Consultation Prescription",
 					"Appointment Print",
 					"Bed Transfer Print",
@@ -319,6 +320,7 @@ permission_query_conditions = {
 	"Doctor Leave": "metta.metta.doctype.doctor_leave.doctor_leave.get_permission_query_conditions",
 	"Purchase Order": "metta.purchase_order.doctype.purchase_order.purchase_order.get_permission_query_conditions",
 	"Purchase Bill": "metta.purchase_order.doctype.purchase_bill.purchase_bill.get_permission_query_conditions",
+	"Billing": "metta.sales.doctype.billing.billing.get_permission_query_conditions",
 }
 
 has_permission = {
@@ -332,6 +334,7 @@ has_permission = {
 	"Doctor Master": "metta.metta.doctype.doctor_master.doctor_master.has_permission",
 	"Purchase Order": "metta.purchase_order.doctype.purchase_order.purchase_order.has_permission",
 	"Purchase Bill": "metta.purchase_order.doctype.purchase_bill.purchase_bill.has_permission",
+	"Billing": "metta.sales.doctype.billing.billing.has_permission",
 }
 
 # Document Events

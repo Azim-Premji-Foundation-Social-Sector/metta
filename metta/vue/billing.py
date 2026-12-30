@@ -55,18 +55,24 @@ def get_billing_queue(date: str | None = None):
 	):
 		tests.setdefault(row.parent, []).append(row.item_name)
 
-	# Paid = a submitted bill made from the consultation. A draft bill still
-	# counts as waiting: the patient has not paid until it is submitted.
-	paid, drafts = set(), {}
+	# Medicines and tests are billed separately now (pharmacy / service
+	# counter), so each is paid by a submitted bill of its own type. An old
+	# Mixed bill paid both. A draft still counts as waiting.
+	paid = {"Pharmacy": set(), "Service": set()}
+	drafts = {"Pharmacy": {}, "Service": {}}
 	for bill in frappe.db.get_all(
 		"Billing",
 		filters={"doctor_consultation": ["in", names], "docstatus": ["<", 2]},
-		fields=["name", "doctor_consultation", "docstatus"],
+		fields=["name", "doctor_consultation", "docstatus", "bill_type"],
 	):
-		if bill.docstatus == 1:
-			paid.add(bill.doctor_consultation)
-		else:
-			drafts.setdefault(bill.doctor_consultation, bill.name)
+		kinds = ["Pharmacy", "Service"] if bill.bill_type == "Mixed" else [bill.bill_type]
+		for kind in kinds:
+			if kind not in paid:
+				continue
+			if bill.docstatus == 1:
+				paid[kind].add(bill.doctor_consultation)
+			else:
+				drafts[kind].setdefault(bill.doctor_consultation, bill.name)
 
 	# Tests can also be paid by a bill made from the patient rather than the
 	# consultation; Billing.on_submit then marks the Diagnostic Tests paid, so
@@ -96,10 +102,8 @@ def get_billing_queue(date: str | None = None):
 	now = now_datetime()
 	med_rows, lab_rows = [], []
 	for c in consultations:
-		if c.name in paid:
-			continue
-		n_med = medicines.get(c.name, 0)
-		lab_tests = [] if test_paid.get(c.name) else tests.get(c.name, [])
+		n_med = 0 if c.name in paid["Pharmacy"] else medicines.get(c.name, 0)
+		lab_tests = [] if (test_paid.get(c.name) or c.name in paid["Service"]) else tests.get(c.name, [])
 		if not n_med and not lab_tests:
 			continue
 
@@ -117,11 +121,10 @@ def get_billing_queue(date: str | None = None):
 			"waiting_min": max(0, int(time_diff_in_seconds(now, ordered_at) // 60)),
 			"medicines": n_med,
 			"tests": lab_tests,
-			"draft": drafts.get(c.name),
 		}
 		if n_med:
-			med_rows.append(row)
+			med_rows.append({**row, "draft": drafts["Pharmacy"].get(c.name)})
 		if lab_tests:
-			lab_rows.append(row)
+			lab_rows.append({**row, "draft": drafts["Service"].get(c.name)})
 
 	return {"medicines": med_rows, "lab": lab_rows}

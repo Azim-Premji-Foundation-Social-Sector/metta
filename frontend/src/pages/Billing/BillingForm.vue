@@ -143,7 +143,7 @@
 								id="b-type"
 								v-model="doc.bill_type"
 								label="Bill Type"
-								:options="OPTIONS.bill_type"
+								:options="billTypeOptions"
 								reqd
 								:readonly="ro"
 							/>
@@ -472,6 +472,7 @@ import {
 	setAdvanceFields,
 	lowAdvanceWarning,
 	ensureBillTypeIncludes,
+	billTypesForRole,
 	billingMissing,
 } from "@/data/billing/rules";
 import {
@@ -524,6 +525,12 @@ const sections = computed(() => [
 	...(showService.value ? [{ id: "sec-service", label: "Service Items" }] : []),
 ]);
 const title = computed(() => (isNew.value ? "New Bill" : doc.value?.customer_name || props.name));
+// Only this user's own bill types; an old Mixed bill still shows its value.
+const billTypeOptions = computed(() =>
+	doc.value?.bill_type === "Mixed"
+		? [...OPTIONS.bill_type, "Mixed"]
+		: ["", ...billTypesForRole()]
+);
 const showPharmacy = computed(() => ["Pharmacy", "Mixed"].includes(doc.value?.bill_type));
 const showService = computed(() => ["Service", "Mixed"].includes(doc.value?.bill_type));
 // A draft follows the live category; a submitted bill keeps what it stored.
@@ -591,7 +598,18 @@ async function load() {
 			doc.value = route.query.amend
 				? await amendCopy("Billing", route.query.amend)
 				: newDoc(meta.value, session.user);
-			if (!route.query.amend) await applyQuery();
+			if (!route.query.amend) {
+				// A counter with one bill type starts on it; the queue's link
+				// says which one (medicines -> Pharmacy, tests -> Service).
+				const types = billTypesForRole();
+				const wanted = route.query.bill_type;
+				doc.value.bill_type = types.includes(wanted)
+					? wanted
+					: types.length === 1
+					? types[0]
+					: doc.value.bill_type;
+				await applyQuery();
+			}
 		} else {
 			doc.value = await call("frappe.client.get", { doctype: "Billing", name: props.name });
 			perms.value = await getPerms("Billing", props.name);
@@ -609,6 +627,7 @@ async function applyQuery() {
 		if (q.doctor_consultation) {
 			const data = await api(`${BILLING}.get_billing_items_for_consultation`, {
 				consultation: q.doctor_consultation,
+				bill_type: doc.value.bill_type || null,
 			});
 			doc.value.doctor_consultation = q.doctor_consultation;
 			await setPatient(data.patient);
@@ -805,6 +824,7 @@ async function offerPendingConsultations() {
 	const list =
 		(await api(`${BILLING}.get_unbilled_consultations_for_patient`, {
 			patient: doc.value.patient,
+			bill_type: doc.value.bill_type || null,
 		})) || [];
 	consultations.value = list;
 }
@@ -825,6 +845,7 @@ async function loadConsultation(name) {
 	try {
 		const data = await api(`${BILLING}.get_billing_items_for_consultation`, {
 			consultation: name,
+			bill_type: doc.value.bill_type || null,
 		});
 		if (data) await applyConsultation(name, data);
 	} catch (err) {
@@ -855,10 +876,11 @@ async function applyConsultation(name, data) {
 			amount: i.amount,
 			batch_no: i.batch_no,
 		});
-	data.pharmacy_items.forEach((i) => d.pharmacy_items.push(fill(i)));
-	data.service_items.forEach((i) => d.service_items.push(fill(i)));
-	if (data.pharmacy_items.length) ensureBillTypeIncludes(d, "Pharmacy");
-	if (data.service_items.length) ensureBillTypeIncludes(d, "Service");
+	// One bill per counter: keep only this bill type's items.
+	const kind = d.bill_type || (data.pharmacy_items.length ? "Pharmacy" : "Service");
+	if (kind === "Pharmacy") data.pharmacy_items.forEach((i) => d.pharmacy_items.push(fill(i)));
+	else data.service_items.forEach((i) => d.service_items.push(fill(i)));
+	ensureBillTypeIncludes(d, kind);
 	consultations.value = [];
 	calc();
 }
@@ -866,8 +888,8 @@ async function applyConsultation(name, data) {
 // add_admission_charge_if_due: a flat charge once per IP admission.
 async function addAdmissionChargeIfDue() {
 	const row = await api(`${BILLING}.get_admission_charge_row`, { patient: doc.value.patient });
-	if (!row) return;
-	ensureBillTypeIncludes(doc.value, "Service");
+	// A pharmacy bill leaves the admission charge to the service counter.
+	if (!row || !ensureBillTypeIncludes(doc.value, "Service")) return;
 	doc.value.service_items.push(newRow(row));
 	calc();
 }

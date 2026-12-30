@@ -76,21 +76,27 @@ frappe.ui.form.on("Doctor Consultation", {
 				});
 			}).addClass("btn-primary");
 
-			// Billing-only - Pharmacy no longer raises the bill itself, only
-			// Billing does, covering everything prescribed (medicines AND
-			// suggested tests) in one consolidated Billing record. A Doctor
-			// opening their own consultation never sees this button.
+			// Only the billing counters see this button; a Doctor opening
+			// their own consultation never does.
 			const roles = frappe.user_roles || [];
 			const has_billable_items =
 				(frm.doc.prescribed_items || []).length || (frm.doc.suggested_tests || []).length;
-			if (
-				(roles.includes("Billing Staff") || roles.includes("System Manager")) &&
-				has_billable_items
-			) {
+			// Two counters bill separately: the pharmacy bills the medicines,
+			// Billing Staff (service counter) bills the tests.
+			const bill_type = roles.includes("System Manager")
+				? (frm.doc.prescribed_items || []).length
+					? "Pharmacy"
+					: "Service"
+				: roles.includes("Pharmacy Staff") && (frm.doc.prescribed_items || []).length
+				? "Pharmacy"
+				: roles.includes("Billing Staff") && (frm.doc.suggested_tests || []).length
+				? "Service"
+				: null;
+			if (bill_type && has_billable_items) {
 				frm.add_custom_button(__("Bill"), () => {
 					frappe.call({
 						method: "metta.sales.doctype.billing.billing.get_billing_items_for_consultation",
-						args: { consultation: frm.doc.name },
+						args: { consultation: frm.doc.name, bill_type },
 						callback(r) {
 							if (!r.message) return;
 							const data = r.message;
@@ -108,12 +114,6 @@ frappe.ui.form.on("Doctor Consultation", {
 								gst_percent: i.gst_percent,
 								amount: i.amount,
 							});
-							const bill_type =
-								data.pharmacy_items.length && data.service_items.length
-									? "Mixed"
-									: data.pharmacy_items.length
-									? "Pharmacy"
-									: "Service";
 							frappe.new_doc("Billing", {
 								doctor_consultation: frm.doc.name,
 								patient: data.patient,

@@ -18,9 +18,47 @@ from metta.stock.doctype.stock_ledger_entry.stock_ledger_entry import (
 
 PHARMACY_ITEM_TYPES = ("Medicine", "Consumable")
 
+# Two counters bill separately: the pharmacy bills medicines and the service
+# counter (Billing Staff) bills everything else, so each role makes only its
+# own bill type. Mixed is gone; old Mixed bills stay readable by both.
+ROLE_BILL_TYPES = {"Pharmacy Staff": "Pharmacy", "Billing Staff": "Service"}
+UNRESTRICTED_BILLING_ROLES = ("System Manager", "Account Staff", "Management")
+
+
+def allowed_bill_types(user: str | None = None) -> set | None:
+	"""Bill types this user may make; None means no restriction."""
+	roles = frappe.get_roles(user)
+	if any(r in roles for r in UNRESTRICTED_BILLING_ROLES):
+		return None
+	types = {t for role, t in ROLE_BILL_TYPES.items() if role in roles}
+	return types or None
+
+
+def get_permission_query_conditions(user=None):
+	# Each counter's Billing list shows only its own bills.
+	allowed = allowed_bill_types(user or frappe.session.user)
+	if allowed is None:
+		return ""
+	types = sorted(allowed | {"Mixed"})
+	return "`tabBilling`.bill_type in ({})".format(", ".join(frappe.db.escape(t) for t in types))
+
+
+def has_permission(doc, ptype=None, user=None):
+	# Reading another counter's bill stays allowed, so links from Sales
+	# Return, Discharge Bill and reports still open; changing it does not.
+	if ptype in (None, "read", "print", "report", "export", "email", "share"):
+		return True
+	allowed = allowed_bill_types(user)
+	if allowed is None:
+		return True
+	# Opening a form by URL can pass just the name, not the document.
+	bill_type = frappe.db.get_value("Billing", doc, "bill_type") if isinstance(doc, str) else doc.bill_type
+	return not bill_type or bill_type in allowed
+
 
 class Billing(Document):
 	def validate(self):
+		self.validate_bill_type_for_role()
 		self.clear_items_not_matching_bill_type()
 		self.validate_has_items()
 		self.set_pharmacy_warehouse()
@@ -245,6 +283,16 @@ class Billing(Document):
 				_("Add at least one item to Pharmacy Items or Service Items before saving."),
 				title=_("No Items"),
 			)
+
+	def validate_bill_type_for_role(self):
+		# Checked on the server so Desk, Vue and API saves all follow it.
+		allowed = allowed_bill_types()
+		if allowed is None or self.bill_type in allowed:
+			return
+		frappe.throw(
+			_("You can only make {0} bills.").format(" / ".join(sorted(allowed))),
+			title=_("Wrong Bill Type"),
+		)
 
 	def clear_items_not_matching_bill_type(self):
 		# Bill Type is what actually decides which section(s) are shown - if
@@ -641,8 +689,22 @@ def get_billing_item_row(item_code, qty=1):
 	return _billing_row(item_code, item_name, qty)
 
 
+def billed_consultations(bill_type: str | None = None, consultations: list | None = None) -> set:
+	"""Consultations that already have a live bill of this type (any bill if no type).
+
+	A consultation now gets one Pharmacy bill and one Service bill. An old
+	Mixed bill covered both, so it counts as either.
+	"""
+	filters = {"doctor_consultation": ["is", "set"], "docstatus": ["!=", 2]}
+	if consultations is not None:
+		filters["doctor_consultation"] = ["in", consultations or [""]]
+	if bill_type:
+		filters["bill_type"] = ["in", [bill_type, "Mixed"]]
+	return set(frappe.get_all("Billing", filters=filters, pluck="doctor_consultation"))
+
+
 @frappe.whitelist()
-def get_unbilled_consultations_for_patient(patient):
+def get_unbilled_consultations_for_patient(patient: str | None, bill_type: str | None = None):
 	# Billing starts from the patient, not from hunting down the right
 	# Doctor Consultation first - this is what lets the form offer "load
 	# what was prescribed" the moment a patient is picked.
@@ -650,13 +712,7 @@ def get_unbilled_consultations_for_patient(patient):
 	if not patient:
 		return []
 
-	already_billed = set(
-		frappe.get_all(
-			"Billing",
-			filters={"doctor_consultation": ["is", "set"], "docstatus": ["!=", 2]},
-			pluck="doctor_consultation",
-		)
-	)
+	already_billed = billed_consultations(bill_type)
 
 	consultations = frappe.get_all(
 		"Doctor Consultation",
@@ -669,24 +725,27 @@ def get_unbilled_consultations_for_patient(patient):
 	for row in consultations:
 		if row.name in already_billed:
 			continue
-		has_items = frappe.db.exists("Prescription Item", {"parent": row.name}) or frappe.db.exists(
-			"Suggested Test", {"parent": row.name}
-		)
+		has_medicines = bill_type != "Service" and frappe.db.exists("Prescription Item", {"parent": row.name})
+		has_tests = bill_type != "Pharmacy" and frappe.db.exists("Suggested Test", {"parent": row.name})
+		has_items = has_medicines or has_tests
 		if has_items:
 			result.append(row)
 	return result
 
 
 @frappe.whitelist()
-def get_billing_items_for_consultation(consultation: str):
-	# Billing raises ONE consolidated bill covering everything prescribed for
-	# this consultation - medicines Pharmacy will hand over, and tests Lab/
-	# X-ray will carry out - rather than each department billing separately.
+def get_billing_items_for_consultation(consultation: str, bill_type: str | None = None):
+	# The pharmacy bills the prescribed medicines and the service counter
+	# bills the suggested tests, each as its own bill. With bill_type, only
+	# that counter's items come back; without it, both (older callers).
 	frappe.has_permission("Doctor Consultation", "read", throw=True)
+	if bill_type not in (None, "", "Pharmacy", "Service"):
+		frappe.throw(_("Bill Type must be Pharmacy or Service."))
 
-	existing = frappe.db.get_value(
-		"Billing", {"doctor_consultation": consultation, "docstatus": ["!=", 2]}, "name"
-	)
+	existing_filters = {"doctor_consultation": consultation, "docstatus": ["!=", 2]}
+	if bill_type:
+		existing_filters["bill_type"] = ["in", [bill_type, "Mixed"]]
+	existing = frappe.db.get_value("Billing", existing_filters, "name")
 	if existing:
 		frappe.throw(
 			_("This consultation has already been billed - see {0}.").format(existing),
@@ -718,8 +777,13 @@ def get_billing_items_for_consultation(consultation: str):
 		)
 	]
 
+	if bill_type == "Pharmacy":
+		tests = []
+	elif bill_type == "Service":
+		medicines = []
+
 	if not medicines and not tests:
-		frappe.throw(_("This consultation has no prescribed medicines or suggested tests to bill."))
+		frappe.throw(_("This consultation has nothing to bill here."))
 
 	# Medicines go to Pharmacy Items, tests go to Service Items - known from
 	# which list each came from (prescribed_items is always Medicine,
