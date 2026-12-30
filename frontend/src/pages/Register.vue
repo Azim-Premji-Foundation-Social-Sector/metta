@@ -177,6 +177,23 @@
 						<option v-for="v in villages" :key="v" :value="v"></option>
 					</datalist>
 
+					<!-- Typed by hand for now, saved as Not Verified; the Create /
+          Verify ABHA step will replace manual entry once ABDM is connected. -->
+					<FormSection title="ABHA" icon="id-card">
+						<TextField
+							id="abha_number"
+							v-model="reg.abha_number"
+							inputmode="numeric"
+							maxlength="17"
+							label="ABHA Number"
+						/>
+						<TextField
+							id="abha_address"
+							v-model="reg.abha_address"
+							label="ABHA Address"
+						/>
+					</FormSection>
+
 					<!-- Patient Registration · "Billing Category". The always-shown
           fields fill the first row; company / dependent fields follow. -->
 					<FormSection title="Billing category" icon="wallet">
@@ -360,6 +377,8 @@ function blankRegistration() {
 		state: "",
 		district: "",
 		address: "",
+		abha_number: "",
+		abha_address: "",
 		billing_category: "",
 		corporate_customer: "",
 		staff_id: "",

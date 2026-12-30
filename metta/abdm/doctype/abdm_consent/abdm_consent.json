@@ -1,0 +1,185 @@
+{
+ "actions": [],
+ "autoname": "hash",
+ "creation": "2026-12-28 10:00:00",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "section_consent",
+  "role",
+  "consent_request_id",
+  "consent_artefact_id",
+  "status",
+  "column_break_patient",
+  "patient",
+  "patient_name",
+  "abha_address",
+  "column_break_scope",
+  "purpose",
+  "requester",
+  "hi_types",
+  "section_dates",
+  "date_from",
+  "date_to",
+  "column_break_dates",
+  "expiry",
+  "section_raw",
+  "artefact_json"
+ ],
+ "fields": [
+  {
+   "fieldname": "section_consent",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "role",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Our Role",
+   "options": "HIP\nHIU",
+   "reqd": 1
+  },
+  {
+   "fieldname": "consent_request_id",
+   "fieldtype": "Data",
+   "label": "Consent Request ID",
+   "read_only": 1
+  },
+  {
+   "fieldname": "consent_artefact_id",
+   "fieldtype": "Data",
+   "label": "Consent Artefact ID",
+   "read_only": 1,
+   "unique": 1
+  },
+  {
+   "default": "Requested",
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Status",
+   "options": "Requested\nGranted\nDenied\nRevoked\nExpired",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_patient",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "patient",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Patient",
+   "options": "Patient Registration"
+  },
+  {
+   "fetch_from": "patient.patient_name",
+   "fieldname": "patient_name",
+   "fieldtype": "Data",
+   "label": "Patient Name",
+   "read_only": 1
+  },
+  {
+   "fieldname": "abha_address",
+   "fieldtype": "Data",
+   "label": "ABHA Address",
+   "reqd": 1
+  },
+  {
+   "fieldname": "column_break_scope",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "purpose",
+   "fieldtype": "Data",
+   "label": "Purpose",
+   "read_only": 1
+  },
+  {
+   "fieldname": "requester",
+   "fieldtype": "Data",
+   "label": "Requester",
+   "read_only": 1
+  },
+  {
+   "fieldname": "hi_types",
+   "fieldtype": "Small Text",
+   "label": "Record Types",
+   "read_only": 1
+  },
+  {
+   "fieldname": "section_dates",
+   "fieldtype": "Section Break",
+   "label": "Validity"
+  },
+  {
+   "fieldname": "date_from",
+   "fieldtype": "Datetime",
+   "label": "Records From",
+   "read_only": 1
+  },
+  {
+   "fieldname": "date_to",
+   "fieldtype": "Datetime",
+   "label": "Records To",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_dates",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "expiry",
+   "fieldtype": "Datetime",
+   "label": "Consent Expiry",
+   "read_only": 1
+  },
+  {
+   "collapsible": 1,
+   "fieldname": "section_raw",
+   "fieldtype": "Section Break",
+   "label": "Artefact"
+  },
+  {
+   "fieldname": "artefact_json",
+   "fieldtype": "JSON",
+   "label": "Artefact JSON",
+   "read_only": 1
+  }
+ ],
+ "grid_page_length": 50,
+ "index_web_pages_for_search": 0,
+ "links": [],
+ "modified": "2026-12-28 10:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "ABDM",
+ "name": "ABDM Consent",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "read": 1,
+   "report": 1,
+   "role": "Doctor"
+  }
+ ],
+ "row_format": "Dynamic",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 1
+}

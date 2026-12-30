@@ -29,6 +29,12 @@
   "state",
   "district",
   "address",
+  "abha_section",
+  "abha_number",
+  "abha_address",
+  "column_break_abha",
+  "abha_status",
+  "abha_verified_on",
   "billing_section",
   "billing_category",
   "corporate_customer",
@@ -136,6 +142,42 @@
    "options": "\nHusband\nWife\nSon\nDaughter\nFather\nMother"
   },
   {
+   "fieldname": "abha_section",
+   "fieldtype": "Section Break",
+   "label": "ABHA"
+  },
+  {
+   "fieldname": "abha_number",
+   "fieldtype": "Data",
+   "in_standard_filter": 1,
+   "label": "ABHA Number",
+   "length": 17,
+   "unique": 1
+  },
+  {
+   "fieldname": "abha_address",
+   "fieldtype": "Data",
+   "label": "ABHA Address",
+   "unique": 1
+  },
+  {
+   "fieldname": "column_break_abha",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "abha_status",
+   "fieldtype": "Select",
+   "label": "ABHA Status",
+   "options": "\nNot Verified\nVerified",
+   "read_only": 1
+  },
+  {
+   "fieldname": "abha_verified_on",
+   "fieldtype": "Datetime",
+   "label": "ABHA Verified On",
+   "read_only": 1
+  },
+  {
    "fieldname": "billing_section",
    "fieldtype": "Section Break",
    "label": "Billing Category"
@@ -240,7 +282,7 @@
   }
  ],
  "max_attachments": 50,
- "modified": "2026-10-29 14:00:00.000000",
+ "modified": "2026-12-28 10:00:00.000000",
  "modified_by": "Administrator",
  "module": "metta",
  "name": "Patient Registration",
@@ -282,7 +324,7 @@
   }
  ],
  "row_format": "Dynamic",
- "search_fields": "patient_name,phone",
+ "search_fields": "patient_name,phone,abha_number",
  "sort_field": "creation",
  "sort_order": "ASC",
  "states": [],

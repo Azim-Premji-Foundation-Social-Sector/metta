@@ -1,10 +1,13 @@
 # Copyright (c) 2026, tfss and contributors
 # For license information, please see license.txt
 
+import re
+
 import frappe
 import requests
+from frappe import _
 from frappe.model.document import Document
-from frappe.utils import flt, getdate, today
+from frappe.utils import flt, getdate, now_datetime, today
 
 from metta.metta.utils import validate_phone_number
 
@@ -38,6 +41,30 @@ class PatientRegistration(Document):
 		self.patient_name = calculate_full_name(self.first_name, self.last_name)
 		self.validate_staff_dependent()
 		self.validate_charity_percent()
+		self.validate_abha()
+
+	def validate_abha(self):
+		self.abha_number = normalize_abha_number(self.abha_number)
+		self.abha_address = normalize_abha_address(self.abha_address)
+		# Only the ABDM verify/create flows may mark an ABHA Verified (they set
+		# flags.abha_verified). A number typed or edited by hand could belong to
+		# someone else, so any manual change drops it back to Not Verified, and
+		# the status itself is never taken from the client: read_only is not
+		# enforced on API saves.
+		before = self.get_doc_before_save()
+		changed = self.has_value_changed("abha_number") or self.has_value_changed("abha_address")
+		if self.flags.abha_verified:
+			self.abha_status = "Verified"
+			self.abha_verified_on = now_datetime()
+		elif not (self.abha_number or self.abha_address):
+			self.abha_status = ""
+			self.abha_verified_on = None
+		elif changed or not before:
+			self.abha_status = "Not Verified"
+			self.abha_verified_on = None
+		else:
+			self.abha_status = before.abha_status
+			self.abha_verified_on = before.abha_verified_on
 
 	def validate_charity_percent(self):
 		# For General, charity is a one-off judgment call made at Patient
@@ -191,6 +218,30 @@ def get_location_by_pincode(pincode: str | int | None):
 		"district": post_offices[0].get("District"),
 		"villages": [po.get("Name") for po in post_offices if po.get("Name")],
 	}
+
+
+ABHA_ADDRESS_RE = re.compile(r"^[a-z0-9][a-z0-9._]{2,31}@(sbx|abdm)$")
+
+
+def normalize_abha_number(value: str | None) -> str | None:
+	# Staff type the 14 digits with or without hyphens or spaces; one stored
+	# form (91-1234-5678-9012, as printed on the ABHA card) keeps the unique
+	# check and searches working.
+	if not value or not value.strip():
+		return None
+	digits = re.sub(r"[\s-]", "", value)
+	if not re.fullmatch(r"\d{14}", digits):
+		frappe.throw(_("ABHA Number must be 14 digits"))
+	return f"{digits[:2]}-{digits[2:6]}-{digits[6:10]}-{digits[10:]}"
+
+
+def normalize_abha_address(value: str | None) -> str | None:
+	if not value or not value.strip():
+		return None
+	address = value.strip().lower()
+	if not ABHA_ADDRESS_RE.match(address):
+		frappe.throw(_("ABHA Address must look like name@abdm (or name@sbx in sandbox)"))
+	return address
 
 
 def calculate_full_name(first_name, last_name):

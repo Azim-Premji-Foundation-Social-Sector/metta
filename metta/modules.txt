@@ -5,3 +5,4 @@ Sales
 Stock
 Master
 Laboratory
+ABDM

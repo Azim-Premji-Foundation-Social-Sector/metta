@@ -227,6 +227,35 @@
 			</section>
 
 			<section
+				id="sec-abha"
+				class="flex scroll-mt-4 flex-col gap-4 rounded-xl border border-gray-200 bg-white p-5"
+			>
+				<SubHeading icon="id-card">ABHA</SubHeading>
+				<div :class="GRID">
+					<TextField
+						id="abha_number"
+						v-model="reg.abha_number"
+						inputmode="numeric"
+						maxlength="17"
+						label="ABHA Number"
+						:readonly="!canWrite"
+					/>
+					<TextField
+						id="abha_address"
+						v-model="reg.abha_address"
+						label="ABHA Address"
+						:readonly="!canWrite"
+					/>
+					<TextField
+						id="abha_status"
+						:model-value="reg.abha_status"
+						label="ABHA Status"
+						readonly
+					/>
+				</div>
+			</section>
+
+			<section
 				id="sec-emergency"
 				class="flex scroll-mt-4 flex-col gap-4 rounded-xl border border-gray-200 bg-white p-5"
 			>
@@ -367,6 +396,7 @@ const GRID = "row-fit grid grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-2 min-[1280p
 const SECTIONS = [
 	{ id: "sec-details", label: "Patient details" },
 	{ id: "sec-address", label: "Address" },
+	{ id: "sec-abha", label: "ABHA" },
 	{ id: "sec-emergency", label: "Emergency contact" },
 	{ id: "sec-billing", label: "Billing category" },
 ];
