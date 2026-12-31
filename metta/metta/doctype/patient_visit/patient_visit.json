@@ -15,6 +15,7 @@
   "registration_category",
   "converted_from_registration",
   "registration_type",
+  "consultation_type",
   "appointment",
   "first_name",
   "last_name",
@@ -59,6 +60,7 @@
   "doctor_name",
   "customer_details_section",
   "fee_amount",
+  "consultation_fee",
   "default_currency",
   "billing_category",
   "company_name",
@@ -451,10 +453,9 @@
   },
   {
    "depends_on": "eval:doc.registration_category!='IP'",
-   "fetch_from": "registration_type.fee_amount",
    "fieldname": "fee_amount",
    "fieldtype": "Currency",
-   "label": "Fee Amount",
+   "label": "Registration Fee",
    "read_only": 1
   },
   {
@@ -675,6 +676,20 @@
    "hidden": 1,
    "label": "Dashboard",
    "show_dashboard": 1
+  },
+  {
+   "depends_on": "eval:doc.registration_category!='IP' && (doc.consultation_type || (frappe.boot.metta_hospital || {}).collect_consultation_fee)",
+   "fieldname": "consultation_type",
+   "fieldtype": "Link",
+   "label": "Consultation Type",
+   "options": "Consultation Type"
+  },
+  {
+   "depends_on": "eval:doc.registration_category!='IP' && (doc.consultation_type || (frappe.boot.metta_hospital || {}).collect_consultation_fee)",
+   "fieldname": "consultation_fee",
+   "fieldtype": "Currency",
+   "label": "Consultation Fee",
+   "read_only": 1
   }
  ],
  "icon": "fa fa-user",
@@ -701,7 +716,7 @@
   }
  ],
  "max_attachments": 50,
- "modified": "2026-10-29 14:00:00.000000",
+ "modified": "2026-12-31 22:00:00.000000",
  "modified_by": "Administrator",
  "module": "metta",
  "name": "Patient Visit",

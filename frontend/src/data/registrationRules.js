@@ -1,13 +1,14 @@
 // Ports of the Desk client rules for Patient Registration and Patient Visit.
 // Each function names the Desk function it mirrors - change both together.
 // The server's validate() stays authoritative; these are live previews.
+import { session } from "@/data/session";
 
 // patient_registration.js FIXED_BILLING_CATEGORIES
 export const FIXED_BILLING_CATEGORIES = ["General", "Staff", "Staff Dependent"];
 
-// patient_registration.js CHILD_RELATIONSHIPS / DEPENDENT_CHILD_AGE_LIMIT
+// patient_registration.js CHILD_RELATIONSHIPS / dependent_child_age_limit
+// (the age comes from Settings > Registration & Visits, sent with the session).
 export const CHILD_RELATIONSHIPS = ["Son", "Daughter"];
-export const DEPENDENT_CHILD_AGE_LIMIT = 21;
 
 // patient_registration.js CHW_GENDER_TO_SEX
 export const CHW_GENDER_TO_SEX = { Male: "Male", Female: "Female" };
@@ -77,40 +78,12 @@ export function dependentAgedOut(relationship, age) {
 		age !== null &&
 		age !== "" &&
 		age !== undefined &&
-		Number(age) >= DEPENDENT_CHILD_AGE_LIMIT
+		Number(age) >= (session.hospital?.dependent_child_age_limit ?? 21)
 	);
 }
 
-// patient_visit.js cutoffs
-const AFTER_HOURS_CUTOFF_MINUTES = 17 * 60 + 30;
-const SATURDAY_EMERGENCY_CUTOFF_MINUTES = 13 * 60 + 30;
-const MONDAY_EMERGENCY_END_MINUTES = 8 * 60;
-
-// parse_12h_time
-export function parse12hTime(timeStr) {
-	const match = /^(\d{1,2}):(\d{2}):(\d{2})\s*(AM|PM)$/i.exec((timeStr || "").trim());
-	if (!match) return null;
-	let hours = Number(match[1]) % 12;
-	if (match[4].toUpperCase() === "PM") hours += 12;
-	return { hours, minutes: Number(match[2]), seconds: Number(match[3]) };
-}
-
-// is_after_hours
-export function isAfterHours(dateStr, timeStr) {
-	const parsed = parse12hTime(timeStr);
-	if (!parsed) return false;
-	const minutes = parsed.hours * 60 + parsed.minutes;
-	const [y, m, d] = (dateStr || todayStr()).split("-").map(Number);
-	const weekday = new Date(y, m - 1, d).getDay();
-	if (weekday === 1)
-		return minutes < MONDAY_EMERGENCY_END_MINUTES || minutes >= AFTER_HOURS_CUTOFF_MINUTES;
-	if (weekday >= 2 && weekday <= 5) return minutes >= AFTER_HOURS_CUTOFF_MINUTES;
-	if (weekday === 6) return minutes >= SATURDAY_EMERGENCY_CUTOFF_MINUTES;
-	return true;
-}
-
 // ist_time_now_str - pinned to Asia/Kolkata for the same reason as Desk:
-// a user profile's own timezone must never shift the 5:30 PM cutoff.
+// a user profile's own timezone must never shift the emergency hours.
 export function istTimeNowStr() {
 	const parts = new Intl.DateTimeFormat("en-US", {
 		timeZone: "Asia/Kolkata",
@@ -139,13 +112,33 @@ export function flt(v) {
 }
 
 // calculate_billing_totals (patient_visit.js) - same formula as the server.
-export function billingTotals({ fee_amount, charity_percent, charity_amount }, adjustment) {
+export function billingTotals(
+	{ fee_amount, consultation_fee, charity_percent, charity_amount },
+	adjustment
+) {
 	const adjustmentType =
 		adjustment && adjustment.charity_status === "Active" ? adjustment.adjustment_type : null;
 	const rawPercent = ["Charity", "Increase"].includes(adjustmentType) ? flt(charity_percent) : 0;
-	const fee = flt(fee_amount);
+	// Charity / discount applies to registration fee + consultation fee together.
+	const fee = visitGross({ fee_amount, consultation_fee });
 	const discount =
 		flt(charity_amount) > 0 ? Math.min(flt(charity_amount), fee) : (fee * rawPercent) / 100;
 	const net = adjustmentType === "Increase" ? fee + discount : fee - discount;
 	return { adjustmentType, discount_amount: discount, net_amount: net };
+}
+
+// ABHA entry is hidden on the registration screens until ABDM is connected.
+// The ABHA fields and saved values stay; set true to show again.
+export const SHOW_ABHA = false;
+
+// Under a 0 registration fee: where the one-time fee was paid.
+export function registrationPaidHint(paidIn) {
+	if (!paidIn?.visit) return "";
+	const [y, m, d] = (paidIn.date || "").split("-");
+	return `Paid on first visit · ${paidIn.visit}${y ? ` (${d}-${m}-${y})` : ""}`;
+}
+
+// Registration fee + consultation fee: what charity / discount applies to.
+export function visitGross({ fee_amount, consultation_fee }) {
+	return flt(fee_amount) + flt(consultation_fee);
 }

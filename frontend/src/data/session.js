@@ -11,6 +11,10 @@ export const session = reactive({
 	user: window.user && window.user !== "Guest" ? window.user : null,
 	full_name: null,
 	roles: [],
+	// Billing Settings: counter mode and bill print per bill type.
+	billing: { separate_counters: false, print: {} },
+	// Settings > Registration & Visits: staff dependent age limit, consultation fee on/off.
+	hospital: { dependent_child_age_limit: 21 },
 });
 
 export const userResource = createResource({
@@ -40,6 +44,8 @@ const contextResource = createResource({
 	onSuccess(data) {
 		session.full_name = data?.full_name || null;
 		session.roles = data?.roles || [];
+		if (data?.billing) session.billing = data.billing;
+		if (data?.hospital) session.hospital = data.hospital;
 	},
 });
 

@@ -9,6 +9,9 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.utils import flt, getdate, now_datetime, today
 
+from metta.metta.doctype.hospital_workflow_settings.hospital_workflow_settings import (
+	dependent_child_age_limit,
+)
 from metta.metta.utils import validate_phone_number
 
 PINCODE_API_URL = "https://api.postalpincode.in/pincode/{pincode}"
@@ -21,10 +24,10 @@ STAFF_DEPENDENT_CATEGORY = "Staff Dependent"
 GENERAL_CATEGORY = "General"
 
 # A Son/Daughter is the only relationship that ages out of the Staff
-# Dependent charity - Husband/Wife/Father/Mother never do, since a spouse or
+# Dependent charity (at Settings > Registration & Visits > age limit, 21 unless
+# changed) - Husband/Wife/Father/Mother never do, since a spouse or
 # parent's own age has no bearing on their dependent status.
 CHILD_RELATIONSHIPS = {"Son", "Daughter"}
-DEPENDENT_CHILD_AGE_LIMIT = 21
 
 
 class PatientRegistration(Document):
@@ -91,7 +94,7 @@ class PatientRegistration(Document):
 		# General/...) - the only thing still enforced here is downgrading a
 		# Staff Dependent who's aged out of it, same rule the daily
 		# age_out_staff_dependents() job re-checks passively over time.
-		if self.billing_category != STAFF_DEPENDENT_CATEGORY:
+		if not is_staff_family(self.billing_category):
 			return
 		if not check_dependent_aged_out(self.dependent_relationship, self.age):
 			return
@@ -266,8 +269,20 @@ def check_dependent_aged_out(dependent_relationship, age):
 	# since a spouse or parent's own age has no bearing on their dependent
 	# status (see CHILD_RELATIONSHIPS above).
 	return (
-		dependent_relationship in CHILD_RELATIONSHIPS and age is not None and age >= DEPENDENT_CHILD_AGE_LIMIT
+		dependent_relationship in CHILD_RELATIONSHIPS
+		and age is not None
+		and age >= dependent_child_age_limit()
 	)
+
+
+def staff_family_categories() -> list:
+	# Categories ticked "For Staff Family" get the relationship field and the
+	# son/daughter age check, whatever the hospital named them.
+	return frappe.get_all("Category Price Adjustment", filters={"staff_family": 1}, pluck="name") or [""]
+
+
+def is_staff_family(category) -> bool:
+	return bool(category) and bool(frappe.db.get_value("Category Price Adjustment", category, "staff_family"))
 
 
 def ensure_default_billing_categories():
@@ -290,6 +305,7 @@ def ensure_default_billing_categories():
 				"adjustment_type": "Charity",
 				"charity_percent": charity_percent,
 				"charity_status": "Active",
+				"staff_family": int(category_name == STAFF_DEPENDENT_CATEGORY),
 			}
 		).insert(ignore_permissions=True)
 
@@ -301,7 +317,7 @@ def age_out_staff_dependents():
 	# Dependent charity. Re-saving every dependent lets validate_staff_dependent()
 	# recompute the same rule it already applies on every manual save.
 	names = frappe.get_all(
-		"Patient Registration", filters={"billing_category": STAFF_DEPENDENT_CATEGORY}, pluck="name"
+		"Patient Registration", filters={"billing_category": ["in", staff_family_categories()]}, pluck="name"
 	)
 	for name in names:
 		doc = frappe.get_doc("Patient Registration", name)

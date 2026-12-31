@@ -59,8 +59,15 @@ export function statusOf(doc) {
 	return ["Draft", "Submitted", "Cancelled"][doc.docstatus] || "";
 }
 
-export function openPrint(doctype, name, format) {
-	const q = new URLSearchParams({ doctype, name, ...(format ? { format } : {}) });
+// paper: "A4" / "A5" - Frappe's print page otherwise sizes every page from
+// its own Print Settings (A4), whatever the print format asks for.
+export function openPrint(doctype, name, format, paper) {
+	const q = new URLSearchParams({
+		doctype,
+		name,
+		...(format ? { format } : {}),
+		...(paper ? { settings: JSON.stringify({ pdf_page_size: paper }) } : {}),
+	});
 	window.open(`/printview?${q}`, "_blank");
 }
 

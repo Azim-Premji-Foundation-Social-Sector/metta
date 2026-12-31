@@ -3,6 +3,7 @@
 // mirrors - change both together. The server stays authoritative: every
 // figure here is recomputed by validate() on save.
 import { flt } from "@/data/registrationRules";
+import { session } from "@/data/session";
 
 export const BILLING = "metta.sales.doctype.billing.billing";
 export const ADVANCE = "metta.sales.doctype.patient_advance.patient_advance";
@@ -200,11 +201,46 @@ export function lowAdvanceWarning(state) {
 		: "";
 }
 
-// ensure_bill_type_includes: widens Bill Type only as far as needed.
+// Billing Settings > Billing Counters is "Separate counters": the pharmacy
+// bills medicines and the billing counter bills services, each on its own bill.
+export const separateCounters = () => !!session.billing?.separate_counters;
+
+// ensure_bill_type_includes: with one counter, widens Bill Type only as far
+// as needed (both kinds -> Mixed). With separate counters there is no Mixed:
+// a blank Bill Type takes this kind, a bill of the other kind returns false
+// and the caller skips the row. Returns true when the row may be added.
 export function ensureBillTypeIncludes(doc, kind) {
 	const bt = doc.bill_type;
-	if (bt === kind || bt === "Mixed") return;
+	if (bt === kind || bt === "Mixed") return true;
+	if (separateCounters()) {
+		if (bt) return false;
+		doc.bill_type = kind;
+		return true;
+	}
 	doc.bill_type = bt ? "Mixed" : kind;
+	return true;
+}
+
+// allowed_bill_types (billing.py) with separate counters: the pharmacy
+// bills medicines, Billing Staff bill everything else. With one counter
+// every type is open (the server still blocks pharmacy-only staff).
+export function billTypesForRole() {
+	if (!separateCounters()) return ["Pharmacy", "Service", "Mixed"];
+	const roles = session.roles || [];
+	if (["System Manager", "Account Staff", "Management"].some((r) => roles.includes(r)))
+		return ["Pharmacy", "Service"];
+	const types = [];
+	if (roles.includes("Pharmacy Staff")) types.push("Pharmacy");
+	if (roles.includes("Billing Staff")) types.push("Service");
+	return types.length ? types : ["Pharmacy", "Service"];
+}
+
+// Billing Settings > Bill Print: the print format for this bill's paper size.
+export function billPrintFormat(billType) {
+	return session.billing?.print?.[billType || "Service"]?.print_format || "Billing Receipt";
+}
+export function billPaper(billType) {
+	return session.billing?.print?.[billType || "Service"]?.paper || "A4";
 }
 
 // Billing's Desk mandatory checks (reqd + mandatory_depends_on), including

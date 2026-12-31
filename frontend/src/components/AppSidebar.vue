@@ -63,7 +63,7 @@
 import LucideIcon from "@/components/LucideIcon.vue";
 import { computed, ref, watch } from "vue";
 import { useRoute } from "vue-router";
-import { hasRole } from "@/data/session";
+import { hasRole, session } from "@/data/session";
 import { SECTIONS } from "@/data/sections";
 import { REPORTS } from "@/data/reports/catalog";
 // All reports live in one place (user, 2026-10-25). The menu item shows to
@@ -200,6 +200,15 @@ const GROUPS = [
 	{
 		label: "Pharmacy & Stores",
 		items: [
+			{
+				label: "Pharmacy Billing",
+				to: { name: "PharmacyCounter" },
+				roles: ["Pharmacy Staff"],
+				match: ["PharmacyCounter", "PharmacyBill"],
+				icon: "receipt-text",
+				// Only where the pharmacy makes its own bills.
+				when: () => session.billing?.separate_counters,
+			},
 			home("pharmacy", "PharmacyHome", ["StockLookup"]),
 			section("store"),
 			section("warehouse"),
@@ -211,7 +220,9 @@ const GROUPS = [
 const groups = computed(() =>
 	GROUPS.map((g) => ({
 		label: g.label,
-		items: g.items.filter((item) => item && hasRole(...item.roles)),
+		items: g.items.filter(
+			(item) => item && hasRole(...item.roles) && (!item.when || item.when())
+		),
 	})).filter((g) => g.items.length)
 );
 

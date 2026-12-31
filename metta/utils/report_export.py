@@ -1,6 +1,7 @@
 import base64
 import io
 import json
+import os
 import re
 
 import cairosvg
@@ -9,30 +10,77 @@ import xlsxwriter
 from frappe.utils import escape_html
 from frappe.utils.pdf import get_pdf
 
-HOSPITAL_NAME = "LANDOUR COMMUNITY HOSPITAL"
-HOSPITAL_SUBTITLE = "(A unit of Emmanuel Hospital Association, New Delhi)"
-HOSPITAL_ADDRESS = ["MUSSOORIE - 248179, DEHRADUN, UTTARAKHAND"]
-HOSPITAL_CONTACT = "Ph: 01352632053, 2632666, 8449444493, E-mail: mussoorie@eha-health.org"
-
 HEADER_COLOR = "#1b4f8c"
 
 
-def _logo_png(width):
-	# Rasterized once per width and cached - cairosvg re-parsing the same SVG
-	# on every export would be wasted work since the logo never changes.
-	cache_key = f"metta_logo_png_{width}"
+def _hospital_header():
+	# Read from Hospital Print Settings so every hospital's exports carry its
+	# own name and contacts, the same details its printed letterhead shows.
+	s = frappe.get_cached_doc("Hospital Print Settings")
+	contact = ", ".join(
+		part
+		for part in (f"Ph: {s.phone}" if s.phone else "", f"E-mail: {s.email}" if s.email else "")
+		if part
+	)
+	return {
+		"name": s.hospital_name or "HMIS",
+		"tagline": s.tagline or "",
+		"address": [line.strip() for line in (s.address or "").splitlines() if line.strip()],
+		"contact": contact,
+		"logo": s.logo or "",
+	}
+
+
+def _logo_bytes(url):
+	if url.startswith("/assets/"):
+		app, _, rest = url[len("/assets/") :].partition("/")
+		if app not in frappe.get_installed_apps():
+			raise frappe.ValidationError(f"Unknown app in logo path {url}")
+		# Resolved and checked so a typed-in "../" path can't read files
+		# outside the app's public folder.
+		public = os.path.realpath(frappe.get_app_path(app, "public"))
+		path = os.path.realpath(os.path.join(public, rest))
+		if not path.startswith(public + os.sep):
+			raise frappe.ValidationError(f"Logo path outside assets: {url}")
+		with open(path, "rb") as f:
+			return f.read()
+	return frappe.get_doc("File", {"file_url": url}).get_content()
+
+
+def _logo_png(url, width):
+	"""The uploaded logo as a PNG of the given width, or None when there is none.
+
+	Cached per logo and width: converting the same image on every export is
+	wasted work, and keying on the URL means a newly uploaded logo shows at once.
+	"""
+	if not url:
+		return None
+	cache_key = f"metta_logo_png_{width}_{url}"
 	png = frappe.cache.get_value(cache_key)
 	if png:
 		return png
+	try:
+		content = _logo_bytes(url)
+		if isinstance(content, str):
+			content = content.encode()
+		if url.lower().endswith(".svg"):
+			png = cairosvg.svg2png(bytestring=content, output_width=width)
+		else:
+			# PNG/JPG uploads: resized and saved as PNG so the PDF and Excel
+			# code below only ever handles one image type.
+			from PIL import Image
 
-	logo_path = frappe.get_app_path("metta", "public", "images", "lch.svg")
-	png = cairosvg.svg2png(url=logo_path, output_width=width)
+			img = Image.open(io.BytesIO(content))
+			img = img.resize((width, max(1, round(img.height * width / img.width))))
+			out = io.BytesIO()
+			img.save(out, format="PNG")
+			png = out.getvalue()
+	except Exception:
+		# A missing or broken logo file shouldn't stop the report export.
+		frappe.log_error("Report export: could not load hospital logo")
+		return None
 	frappe.cache.set_value(cache_key, png, expires_in_sec=3600)
 	return png
-
-
-def _logo_data_uri(width):
-	return "data:image/png;base64," + base64.b64encode(_logo_png(width)).decode()
 
 
 def _parse_json_arg(value):
@@ -126,20 +174,25 @@ def build_xlsx(title, sections, subtitle=None):
 	last_col = max((len(s["columns"]) - 1 for s in sections if s["columns"]), default=2)
 	last_col = max(last_col, 2)
 
+	hospital = _hospital_header()
+	header_lines = [
+		(hospital["name"], name_fmt),
+		(hospital["tagline"], subtitle_hdr_fmt),
+		*((line, address_fmt) for line in hospital["address"]),
+		(hospital["contact"], contact_fmt),
+	]
 	row = 0
-	sheet.merge_range(row, 0, row, last_col, HOSPITAL_NAME, name_fmt)
-	row += 1
-	sheet.merge_range(row, 0, row, last_col, HOSPITAL_SUBTITLE, subtitle_hdr_fmt)
-	row += 1
-	for line in HOSPITAL_ADDRESS:
-		sheet.merge_range(row, 0, row, last_col, line, address_fmt)
-		row += 1
-	sheet.merge_range(row, 0, row, last_col, HOSPITAL_CONTACT, contact_fmt)
-	row += 1
+	# Lines the hospital left blank in Settings are skipped, not left as gaps.
+	for text, fmt in header_lines:
+		if text:
+			sheet.merge_range(row, 0, row, last_col, text, fmt)
+			row += 1
 
 	# Logo sits to the right of the hospital name/address block, top-right of
 	# the whole sheet - anchored on the same first row the hospital name is on.
-	sheet.insert_image(0, last_col + 1, "logo.png", {"image_data": io.BytesIO(_logo_png(90))})
+	logo = _logo_png(hospital["logo"], 90)
+	if logo:
+		sheet.insert_image(0, last_col + 1, "logo.png", {"image_data": io.BytesIO(logo)})
 
 	row += 1
 	sheet.merge_range(row, 0, row, last_col, title, title_fmt)
@@ -190,7 +243,12 @@ def build_xlsx(title, sections, subtitle=None):
 
 
 def build_pdf(title, sections, subtitle=None, page_size="A4", orientation="Portrait"):
-	address_html = "".join(f"<div>{escape_html(line)}</div>" for line in HOSPITAL_ADDRESS)
+	hospital = _hospital_header()
+	address_html = "".join(f"<div>{escape_html(line)}</div>" for line in hospital["address"])
+	logo = _logo_png(hospital["logo"], 240)
+	logo_html = (
+		f'<img class="logo" src="data:image/png;base64,{base64.b64encode(logo).decode()}">' if logo else ""
+	)
 	subtitle_html = f'<div class="report-subtitle">{escape_html(subtitle)}</div>' if subtitle else ""
 
 	# Portrait has roughly two-thirds the usable width of Landscape, so the
@@ -304,12 +362,12 @@ def build_pdf(title, sections, subtitle=None, page_size="A4", orientation="Portr
 <body>
 	<table class="header">
 		<tr>
-			<td class="logo-cell"><img class="logo" src="{_logo_data_uri(240)}"></td>
+			<td class="logo-cell">{logo_html}</td>
 			<td class="header-text-cell">
-				<div class="hospital-name">{escape_html(HOSPITAL_NAME)}</div>
-				<div class="hospital-subtitle">{escape_html(HOSPITAL_SUBTITLE)}</div>
+				<div class="hospital-name">{escape_html(hospital["name"])}</div>
+				<div class="hospital-subtitle">{escape_html(hospital["tagline"])}</div>
 				<div class="hospital-address">{address_html}</div>
-				<div class="hospital-contact">{escape_html(HOSPITAL_CONTACT)}</div>
+				<div class="hospital-contact">{escape_html(hospital["contact"])}</div>
 			</td>
 		</tr>
 	</table>

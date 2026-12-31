@@ -213,6 +213,11 @@ const STEPS = [
 				"id-card",
 				"General / Emergency, new or revisit, with the fee.",
 			],
+			[
+				"Consultation Type",
+				"stethoscope",
+				"General, specialist or emergency consultation fee.",
+			],
 			["Ward Master", "bed-double", "Wards and their beds for admitted patients."],
 			["Room Master", "door-open", "Rooms inside a ward.", "Ward Master"],
 		],

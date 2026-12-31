@@ -179,7 +179,7 @@
 
 					<!-- Typed by hand for now, saved as Not Verified; the Create /
           Verify ABHA step will replace manual entry once ABDM is connected. -->
-					<FormSection title="ABHA" icon="id-card">
+					<FormSection v-if="SHOW_ABHA" title="ABHA" icon="id-card">
 						<TextField
 							id="abha_number"
 							v-model="reg.abha_number"
@@ -236,7 +236,7 @@
 							readonly
 						/>
 						<SelectField
-							v-if="reg.billing_category === 'Staff Dependent'"
+							v-if="reg.is_staff_family"
 							id="dependent_relationship"
 							v-model="reg.dependent_relationship"
 							label="Relationship to Staff"
@@ -355,6 +355,7 @@ import {
 	ageFromDob,
 	dependentAgedOut,
 	flt,
+	SHOW_ABHA,
 } from "@/data/registrationRules";
 
 function blankRegistration() {
@@ -380,6 +381,8 @@ function blankRegistration() {
 		abha_number: "",
 		abha_address: "",
 		billing_category: "",
+		// fetch_from billing_category.staff_family ("For Staff Family" tick)
+		is_staff_family: 0,
 		corporate_customer: "",
 		staff_id: "",
 		dependent_relationship: "",
@@ -414,7 +417,10 @@ const saveError = ref("");
 const saved = ref(null);
 
 const showCompany = computed(
-	() => !!reg.billing_category && !FIXED_BILLING_CATEGORIES.includes(reg.billing_category)
+	() =>
+		!!reg.billing_category &&
+		!FIXED_BILLING_CATEGORIES.includes(reg.billing_category) &&
+		!reg.is_staff_family
 );
 
 // first_name / last_name -> update_patient_name_preview
@@ -437,10 +443,10 @@ watch(
 watch(() => [reg.age, reg.dependent_relationship], checkDependentAgedOut);
 
 function checkDependentAgedOut() {
-	if (reg.billing_category !== "Staff Dependent") return;
+	if (!reg.is_staff_family) return;
 	if (dependentAgedOut(reg.dependent_relationship, reg.age)) {
 		agedOutNote.value =
-			"A Staff Dependent son or daughter aged 21 or over is billed as General.";
+			"A staff family son or daughter over the age limit is billed as General.";
 		reg.billing_category = "General";
 	}
 }
@@ -560,10 +566,22 @@ watch(
 	() => reg.billing_category,
 	async (category) => {
 		if (category !== "General") agedOutNote.value = "";
-		if (FIXED_BILLING_CATEGORIES.includes(category) && reg.corporate_customer)
+		// fetch_from billing_category.staff_family
+		try {
+			const c = category
+				? await getValue("Category Price Adjustment", category, "staff_family")
+				: null;
+			if (reg.billing_category === category) reg.is_staff_family = c?.staff_family ? 1 : 0;
+		} catch {
+			reg.is_staff_family = 0;
+		}
+		if (
+			(FIXED_BILLING_CATEGORIES.includes(category) || reg.is_staff_family) &&
+			reg.corporate_customer
+		)
 			reg.corporate_customer = "";
-		if (category !== "Staff Dependent" && reg.dependent_relationship)
-			reg.dependent_relationship = "";
+		if (!reg.is_staff_family && reg.dependent_relationship) reg.dependent_relationship = "";
+		checkDependentAgedOut();
 
 		if (!category) {
 			regCharityLabel.value = "Charity Percent";

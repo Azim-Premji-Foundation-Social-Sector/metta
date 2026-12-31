@@ -123,7 +123,9 @@ def get_data(filters):
 			-- bill's net_amount already has the increase baked into it, so
 			-- that's the real billed amount; a Charity (or unadjusted) bill's
 			-- real billed amount is fee_amount, before the discount comes off.
-			SUM(CASE WHEN COALESCE(adjustment_type, '') = 'Increase' THEN net_amount ELSE fee_amount END) AS gross_amt,
+			-- Registration + consultation fee together are the visit's charge.
+			SUM(CASE WHEN COALESCE(adjustment_type, '') = 'Increase' THEN net_amount
+				ELSE fee_amount + COALESCE(consultation_fee, 0) END) AS gross_amt,
 			SUM(CASE WHEN COALESCE(adjustment_type, '') != 'Increase' THEN discount_amount ELSE 0 END) AS charity,
 			-- Patient Visit's own net_amount is already the real amount owed
 			-- (fee_amount adjusted for Charity or Increase, whichever applies) -

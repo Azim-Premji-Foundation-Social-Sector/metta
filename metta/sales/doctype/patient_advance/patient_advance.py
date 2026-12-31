@@ -7,11 +7,12 @@ from frappe.model.document import Document
 from frappe.utils import flt
 
 from metta.metta.doctype.patient_visit.patient_visit import add_advance_tracking_entry
+from metta.sales.doctype.billing_settings.billing_settings import advance_low_balance_percent
 
-# Once this much of a patient's collected advance has been used against
-# bills, billing staff get a warning to ask the patient's relative for a
-# top-up, rather than only finding out once the balance is fully exhausted.
-ADVANCE_LOW_BALANCE_THRESHOLD = 80
+# Once this much (Settings > Billing, 80% unless changed) of a patient's
+# collected advance has been used against bills, billing staff get a warning
+# to ask the patient's relative for a top-up, rather than only finding out
+# once the balance is fully exhausted.
 
 
 class PatientAdvance(Document):
@@ -108,5 +109,5 @@ def get_advance_balance(patient_visit: str | None, exclude_billing: str | None =
 		"total_adjusted": total_adjusted,
 		"balance": total_collected - total_adjusted,
 		"percent_used": percent_used,
-		"is_low": percent_used >= ADVANCE_LOW_BALANCE_THRESHOLD,
+		"is_low": percent_used >= advance_low_balance_percent(),
 	}

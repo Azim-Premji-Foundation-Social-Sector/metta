@@ -39,6 +39,7 @@
   "billing_category",
   "corporate_customer",
   "staff_id",
+  "is_staff_family",
   "dependent_relationship",
   "column_break_fchc",
   "gst_number",
@@ -135,7 +136,7 @@
    "label": "Village"
   },
   {
-   "depends_on": "eval:doc.billing_category==\"Staff Dependent\"",
+   "depends_on": "eval:doc.is_staff_family",
    "fieldname": "dependent_relationship",
    "fieldtype": "Select",
    "label": "Relationship to Staff",
@@ -144,7 +145,8 @@
   {
    "fieldname": "abha_section",
    "fieldtype": "Section Break",
-   "label": "ABHA"
+   "label": "ABHA",
+   "hidden": 1
   },
   {
    "fieldname": "abha_number",
@@ -191,7 +193,7 @@
    "options": "Category Price Adjustment"
   },
   {
-   "depends_on": "eval:doc.billing_category && !([\"General\",\"Staff\",\"Staff Dependent\"].includes(doc.billing_category))",
+   "depends_on": "eval:doc.billing_category && !([\"General\",\"Staff\"].includes(doc.billing_category)) && !doc.is_staff_family",
    "fieldname": "corporate_customer",
    "fieldtype": "Link",
    "label": "Company Name",
@@ -272,6 +274,14 @@
   {
    "fieldname": "column_break_fchc",
    "fieldtype": "Column Break"
+  },
+  {
+   "fetch_from": "billing_category.staff_family",
+   "fieldname": "is_staff_family",
+   "fieldtype": "Check",
+   "hidden": 1,
+   "label": "Is Staff Family",
+   "read_only": 1
   }
  ],
  "icon": "fa fa-user",
@@ -282,7 +292,7 @@
   }
  ],
  "max_attachments": 50,
- "modified": "2026-12-28 10:00:00.000000",
+ "modified": "2027-01-01 11:00:00.000000",
  "modified_by": "Administrator",
  "module": "metta",
  "name": "Patient Registration",

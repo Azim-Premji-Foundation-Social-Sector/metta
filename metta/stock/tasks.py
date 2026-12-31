@@ -4,40 +4,36 @@
 import frappe
 from frappe.utils import escape_html, flt
 
+from metta.stock.doctype.hmis_stock_settings.hmis_stock_settings import (
+	expiry_alert_days,
+	expiry_alert_recipients,
+)
 from metta.stock.page.outletwise_expiry_report.outletwise_expiry_report import get_data
 
-# Alerts fire for anything expiring within this many days - deliberately the
-# same window as a batch being "Expiring Soon" would need tightening for,
-# but kept as its own constant since the alert's urgency window and the
-# report's display threshold are two different decisions that happen to
-# start at the same number today.
-ALERT_WINDOW_DAYS = 15
-
-# TEMPORARY - swap this for the organization's real distribution list (or a
-# Role-based lookup) once this has been verified to actually work. Left as a
-# single, obvious place to change rather than buried in the logic below.
-EXPIRY_ALERT_RECIPIENTS = ["antonyad0431@gmail.com"]
+# The alert window and who gets the email are per hospital: Settings > Stock
+# (HMIS Stock Settings). The window is kept separate from the report's
+# "Expiring Soon" days - two different decisions.
 
 
 def send_expiry_alerts():
 	# Reuses the Outlet-wise Expiry Report's own query rather than
 	# duplicating it - "still has stock on hand" and "expiry-dated batch"
 	# are exactly what that report already computes.
-	rows = [
-		r for r in get_data() if r["days_to_expiry"] is not None and r["days_to_expiry"] <= ALERT_WINDOW_DAYS
-	]
-	if not rows:
+	window = expiry_alert_days()
+	rows = [r for r in get_data() if r["days_to_expiry"] is not None and r["days_to_expiry"] <= window]
+	recipients = expiry_alert_recipients()
+	if not rows or not recipients:
 		return
 
 	rows.sort(key=lambda r: r["days_to_expiry"])
 	frappe.sendmail(
-		recipients=EXPIRY_ALERT_RECIPIENTS,
+		recipients=recipients,
 		subject=f"Stock Expiry Alert - {len(rows)} batch(es) need attention",
-		message=_build_email_html(rows),
+		message=_build_email_html(rows, window),
 	)
 
 
-def _build_email_html(rows):
+def _build_email_html(rows, window):
 	body_rows = "".join(
 		f"""
 		<tr>
@@ -56,7 +52,7 @@ def _build_email_html(rows):
 	)
 
 	return f"""
-	<p>The following batches are expired or expiring within {ALERT_WINDOW_DAYS} days and still have stock on hand.
+	<p>The following batches are expired or expiring within {window} days and still have stock on hand.
 	Please prioritize using, transferring, or returning them.</p>
 	<table style="border-collapse: collapse; width: 100%; font-size: 13px;">
 		<thead>

@@ -64,18 +64,25 @@ frappe.ui.form.on("Patient Registration", {
 		// itself (e.g. picked back to General by hand) leaves a mismatched
 		// Company sitting there otherwise - cleared so the two can't disagree.
 		if (
-			FIXED_BILLING_CATEGORIES.includes(frm.doc.billing_category) &&
+			(FIXED_BILLING_CATEGORIES.includes(frm.doc.billing_category) ||
+				frm.doc.is_staff_family) &&
 			frm.doc.corporate_customer
 		) {
 			frm.set_value("corporate_customer", "");
 		}
-		// Relationship no longer applies once Billing Category moves away from
-		// Staff Dependent - cleared rather than left silently mismatched with
-		// what's shown (or hidden) right above.
-		if (frm.doc.billing_category !== "Staff Dependent" && frm.doc.dependent_relationship) {
+		update_charity_percent_label(frm);
+	},
+	is_staff_family(frm) {
+		// Fetched from the category's "For Staff Family" tick. Relationship no
+		// longer applies once the category is not a staff-family one -
+		// cleared rather than left silently mismatched with what's shown.
+		if (!frm.doc.is_staff_family && frm.doc.dependent_relationship) {
 			frm.set_value("dependent_relationship", "");
 		}
-		update_charity_percent_label(frm);
+		if (frm.doc.is_staff_family && frm.doc.corporate_customer) {
+			frm.set_value("corporate_customer", "");
+		}
+		check_dependent_aged_out_preview(frm);
 	},
 	dependent_relationship(frm) {
 		check_dependent_aged_out_preview(frm);
@@ -184,20 +191,22 @@ function update_age_preview(frm) {
 	frm.set_value("age", age);
 }
 
-// Mirrors CHILD_RELATIONSHIPS / DEPENDENT_CHILD_AGE_LIMIT / check_dependent_aged_out()
+// Mirrors CHILD_RELATIONSHIPS / dependent_child_age_limit() / check_dependent_aged_out()
 // in patient_registration.py exactly - a live preview so Front Desk sees a
 // Staff Dependent who's just crossed 21 downgrade to General without having
 // to Save first; validate() on the server is still the authoritative value.
 const CHILD_RELATIONSHIPS = ["Son", "Daughter"];
-const DEPENDENT_CHILD_AGE_LIMIT = 21;
+// Settings > Registration & Visits, sent in boot (hospital_workflow_settings.boot_session).
+const dependent_child_age_limit = () =>
+	frappe.boot.metta_hospital?.dependent_child_age_limit ?? 21;
 
 function check_dependent_aged_out_preview(frm) {
-	if (frm.doc.billing_category !== "Staff Dependent") return;
+	if (!frm.doc.is_staff_family) return;
 	const aged_out =
 		CHILD_RELATIONSHIPS.includes(frm.doc.dependent_relationship) &&
 		frm.doc.age != null &&
 		frm.doc.age !== "" &&
-		frm.doc.age >= DEPENDENT_CHILD_AGE_LIMIT;
+		frm.doc.age >= dependent_child_age_limit();
 	if (aged_out) {
 		frm.set_value("billing_category", "General");
 	}

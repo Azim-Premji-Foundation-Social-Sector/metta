@@ -1,6 +1,6 @@
 # Metta HMIS
 
-A Hospital Management Information System built on Frappe, used at **Landour Community Hospital (LCH)**.
+A Hospital Management Information System built on Frappe, for any hospital: each hospital sets its own name, logo and print details in Settings.
 It covers the whole patient journey and the hospital's stores:
 
 - registration, OP visits and IP admissions, beds and wards

@@ -17,20 +17,20 @@
   {
    "fieldname": "section_break_rules",
    "fieldtype": "Section Break",
-   "label": "Rules"
+   "label": "Lab Rules"
   },
   {
    "default": "12",
    "fieldname": "child_age_limit",
    "fieldtype": "Int",
-   "label": "Child Age Limit (Years)",
+   "label": "Use Child Normal Ranges Below Age (Years)",
    "non_negative": 1
   },
   {
    "default": "1",
    "fieldname": "pay_before_sample",
    "fieldtype": "Check",
-   "label": "Pay Before Sample (OP & IP)"
+   "label": "Patient Must Pay Before Sample Is Collected"
   },
   {
    "fieldname": "column_break_ls1",
@@ -40,30 +40,30 @@
    "default": "0",
    "fieldname": "allow_same_person_verify",
    "fieldtype": "Check",
-   "label": "Same Person May Verify"
+   "label": "Person Who Entered Results Can Also Verify Them"
   },
   {
    "fieldname": "section_break_report",
    "fieldtype": "Section Break",
-   "label": "Report"
+   "label": "Lab Reports"
   },
   {
    "default": "Lab Technician",
    "fieldname": "signature_label",
    "fieldtype": "Data",
-   "label": "Signature Label"
+   "label": "Name Under the Signature"
   },
   {
    "fieldname": "report_footer",
    "fieldtype": "Small Text",
-   "label": "Report Footer"
+   "label": "Footer Text on Every Report"
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-10-26 10:05:00.000000",
+ "modified": "2027-01-01 10:00:00.000000",
  "modified_by": "Administrator",
  "module": "Laboratory",
  "name": "Lab Settings",

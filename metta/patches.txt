@@ -3,6 +3,8 @@
 metta.patches.fix_patient_registration_age
 # Read docs to understand patches: https://frappeframework.com/docs/v14/user/en/database-migrations
 
+metta.patches.remove_abdm_module
+
 [post_model_sync]
 # Patches added in this section will be executed after doctypes are migrated
 metta.patches.seed_pack_units
@@ -11,3 +13,8 @@ metta.patches.single_hmis_workspace
 metta.patches.reset_desktop_layouts
 metta.patches.hide_framework_icon
 metta.patches.seed_hospital_print_settings
+metta.patches.move_hospital_logo_to_site_files
+metta.patches.keep_ip_admission_charge_item
+metta.patches.visit_fee_settings
+metta.patches.settings_plain_labels
+metta.patches.staff_family_category

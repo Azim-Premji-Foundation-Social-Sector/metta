@@ -6,19 +6,52 @@
  "doctype": "DocType",
  "engine": "InnoDB",
  "field_order": [
-  "fee_amount"
+  "fee_amount",
+  "visit_kind",
+  "column_break_kind",
+  "applies_to",
+  "is_default"
  ],
  "fields": [
   {
    "fieldname": "fee_amount",
    "fieldtype": "Currency",
-   "label": "Fee Amount"
+   "label": "Fee Amount",
+   "in_list_view": 1
+  },
+  {
+   "default": "General",
+   "fieldname": "visit_kind",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Kind",
+   "options": "General\nEmergency"
+  },
+  {
+   "fieldname": "column_break_kind",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "New and Revisit",
+   "fieldname": "applies_to",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Use For",
+   "options": "New and Revisit\nNew\nRevisit"
+  },
+  {
+   "default": "0",
+   "fieldname": "is_default",
+   "fieldtype": "Check",
+   "in_list_view": 1,
+   "label": "Default"
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-08-25 20:25:35.200095",
+ "modified": "2026-12-31 22:00:00.000000",
  "modified_by": "Administrator",
  "module": "metta",
  "name": "Registration type Master",

@@ -639,7 +639,8 @@ def get_user_bill_detail(owner, from_date, to_date):
 	registrations = frappe.db.sql(
 		"""
 		SELECT name AS docname, 'Patient Visit' AS doctype, date AS datetime,
-			patient_name AS detail, fee_amount AS net_amount, net_amount AS payable_amount, payment_mode
+			patient_name AS detail, fee_amount + COALESCE(consultation_fee, 0) AS net_amount,
+			net_amount AS payable_amount, payment_mode
 		FROM `tabPatient Visit`
 		WHERE registration_category = 'OP' AND net_amount > 0 AND collected_by = %(owner)s
 			AND date BETWEEN %(from_date)s AND %(to_date)s

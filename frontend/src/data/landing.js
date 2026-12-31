@@ -10,7 +10,14 @@ const LANDING = [
 	{ roles: ["Nurse"], to: { name: "NurseList" } },
 	{ roles: ["Lab Staff", "Lab Verifier"], to: { name: "LabWorklist" } },
 	{ roles: ["Billing Staff"], to: { name: "SectionPage", params: { section: "billing" } } },
-	{ roles: ["Pharmacy Staff"], to: { name: "PharmacyHome" } },
+	// With separate counters the pharmacist's main job is billing.
+	{
+		roles: ["Pharmacy Staff"],
+		to: () =>
+			session.billing?.separate_counters
+				? { name: "PharmacyCounter" }
+				: { name: "PharmacyHome" },
+	},
 	{
 		roles: ["Store Staff", "Purchase Approver"],
 		to: { name: "SectionPage", params: { section: "store" } },
@@ -23,5 +30,6 @@ export function landingRoute() {
 	// Admin (System Manager) passes every role check, so lands on the first entry.
 	const admin = session.roles.includes("System Manager");
 	const hit = LANDING.find((l) => admin || l.roles.some((r) => session.roles.includes(r)));
-	return hit ? hit.to : { name: "Home" };
+	if (!hit) return { name: "Home" };
+	return typeof hit.to === "function" ? hit.to() : hit.to;
 }

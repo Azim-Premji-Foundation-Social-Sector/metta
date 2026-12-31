@@ -17,6 +17,14 @@
 				label="Registration Type"
 				:class="cols === 2 ? 'span-row' : ''"
 			/>
+			<LinkField
+				v-if="showConsultation"
+				id="consultation_type"
+				v-model="visit.consultation_type"
+				doctype="Consultation Type"
+				label="Consultation Type"
+				:class="cols === 2 ? 'span-row' : ''"
+			/>
 			<TextField id="visit_date" v-model="visit.date" type="date" label="Date" />
 			<TextField id="visit_time" v-model="visit.time" label="Time" />
 			<LinkField
@@ -37,11 +45,23 @@
 
 	<!-- Patient Visit (OP) · "Billing Category" (registration fee) -->
 	<div :class="cardClass">
-		<FormSection title="Registration fee" icon="indian-rupee" :cols="cols">
+		<FormSection
+			:title="showConsultation ? 'Fees' : 'Registration fee'"
+			icon="indian-rupee"
+			:cols="cols"
+		>
 			<TextField
 				id="fee_amount"
 				:model-value="money(visit.fee_amount)"
-				label="Fee Amount"
+				label="Registration Fee"
+				:hint="registrationPaidHint(ov.registrationPaidIn.value)"
+				readonly
+			/>
+			<TextField
+				v-if="showConsultation"
+				id="consultation_fee"
+				:model-value="money(visit.consultation_fee)"
+				label="Consultation Fee"
 				readonly
 			/>
 			<LinkField
@@ -148,7 +168,13 @@ import FormSection from "@/components/FormSection.vue";
 import TextField from "@/components/TextField.vue";
 import SelectField from "@/components/SelectField.vue";
 import LinkField from "@/components/LinkField.vue";
-import { OPTIONS, FIXED_BILLING_CATEGORIES, flt } from "@/data/registrationRules";
+import {
+	OPTIONS,
+	FIXED_BILLING_CATEGORIES,
+	flt,
+	registrationPaidHint,
+} from "@/data/registrationRules";
+import { session } from "@/data/session";
 
 const props = defineProps({
 	// the object returned by useOpVisit()
@@ -174,6 +200,11 @@ const cardClass = computed(() =>
 	props.panel
 		? "flex flex-col gap-3"
 		: "flex flex-col gap-4 rounded-xl border border-gray-200 bg-white p-5"
+);
+// Desk depends_on for consultation_type / consultation_fee: only for a
+// hospital that collects the consultation fee at registration.
+const showConsultation = computed(
+	() => !!session.hospital?.collect_consultation_fee || !!visit.consultation_type
 );
 // Desk depends_on for company_name
 const showCompany = computed(

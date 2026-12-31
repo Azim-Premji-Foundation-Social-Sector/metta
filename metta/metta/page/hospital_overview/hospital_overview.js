@@ -46,7 +46,9 @@ frappe.pages["hospital-overview"].on_page_load = function (wrapper) {
 		frappe.call({ method: `${HO_METHOD}.get_doctors` }),
 		frappe.call({ method: `${HO_METHOD}.get_categories` }),
 		frappe.call({ method: `${HO_METHOD}.get_warehouses` }),
-	]).then(([doctorsRes, categoriesRes, warehousesRes]) => {
+		frappe.db.get_single_value("Hospital Print Settings", "hospital_name"),
+	]).then(([doctorsRes, categoriesRes, warehousesRes, hospitalName]) => {
+		page.ho.hospital_name = hospitalName || "";
 		page.ho.doctors = doctorsRes.message || [];
 		page.ho.categories = categoriesRes.message || [];
 		page.ho.warehouses = warehousesRes.message || [];
@@ -95,7 +97,9 @@ function ho_heroAndTabs(page) {
 				<span class="hero-icon">🏥</span>
 				<div>
 					<h1>${__("Hospital Overview")}</h1>
-					<div class="hero-sub">${__("Clinical & billing snapshot — Landour Community Hospital")}</div>
+					<div class="hero-sub">${__("Clinical & billing snapshot")}${
+		page.ho.hospital_name ? ` — ${frappe.utils.escape_html(page.ho.hospital_name)}` : ""
+	}</div>
 				</div>
 			</div>
 			<span class="live-dot">● ${__("Live")}</span>

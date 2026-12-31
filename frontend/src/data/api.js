@@ -4,6 +4,7 @@ import { call } from "frappe-ui";
 // forms themselves call, so the Vue screens get identical answers.
 export const REG = "metta.metta.doctype.patient_registration.patient_registration";
 export const VISIT = "metta.metta.doctype.patient_visit.patient_visit";
+export const VISIT_CHARGES = "metta.metta.doctype.patient_visit.visit_charges";
 export const DC = "metta.metta.doctype.doctor_consultation.doctor_consultation";
 
 export function api(method, args = {}) {

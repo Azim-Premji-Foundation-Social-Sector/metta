@@ -82,8 +82,9 @@ import { Avatar } from "frappe-ui";
 import { session, logoutResource, hasRole } from "@/data/session";
 import { theme } from "@/data/theme";
 
-// Default logo (same file as the CHW app) when Settings has none uploaded.
-const logo = `${import.meta.env.BASE_URL}logo-mark.png`;
+// Plain HMIS mark when Settings has no logo uploaded, so a new hospital
+// never shows another hospital's logo.
+const logo = `${import.meta.env.BASE_URL}logo.svg`;
 
 const menuOpen = ref(false);
 const menuRoot = ref(null);

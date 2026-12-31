@@ -3,8 +3,12 @@
 		<h2 class="text-[17px] font-semibold">Summary</h2>
 		<dl class="flex flex-col gap-2">
 			<div class="flex justify-between">
-				<dt class="text-gray-700">Fee</dt>
+				<dt class="text-gray-700">Registration fee</dt>
 				<dd>{{ money(ov.visit.fee_amount) }}</dd>
+			</div>
+			<div v-if="flt(ov.visit.consultation_fee)" class="flex justify-between">
+				<dt class="text-gray-700">Consultation fee</dt>
+				<dd>{{ money(ov.visit.consultation_fee) }}</dd>
 			</div>
 			<div class="flex justify-between">
 				<dt class="text-gray-700">{{ ov.labels.value.amount }}</dt>

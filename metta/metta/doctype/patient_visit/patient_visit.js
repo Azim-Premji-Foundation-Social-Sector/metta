@@ -23,6 +23,8 @@ frappe.ui.form.on("Patient Visit", {
 	},
 	uhin_id(frm) {
 		suggest_registration_type(frm);
+		// A one-time registration fee depends on whether this patient came before.
+		refresh_visit_fees(frm);
 	},
 	date(frm) {
 		suggest_registration_type(frm);
@@ -34,6 +36,10 @@ frappe.ui.form.on("Patient Visit", {
 		if (frm.doc.registration_category === "IP" && frm.doc.registration_type) {
 			frm.set_value("registration_type", "");
 			frm.set_value("fee_amount", 0);
+		}
+		if (frm.doc.registration_category === "IP" && frm.doc.consultation_type) {
+			frm.set_value("consultation_type", "");
+			frm.set_value("consultation_fee", 0);
 		}
 	},
 	time(frm) {
@@ -70,6 +76,7 @@ frappe.ui.form.on("Patient Visit", {
 		});
 	},
 	refresh(frm) {
+		load_registration_paid_in(frm);
 		// billing_category can already be set when the form first loads (an
 		// existing, previously-saved visit) without the field's own change
 		// handler ever having fired to populate frm._category_adjustment -
@@ -458,7 +465,19 @@ frappe.ui.form.on("Patient Visit", {
 		});
 	},
 
+	registration_type(frm) {
+		refresh_visit_fees(frm, "registration");
+	},
+	consultation_type(frm) {
+		refresh_visit_fees(frm, "consultation");
+	},
+	doctor_name(frm) {
+		refresh_visit_fees(frm, "consultation");
+	},
 	fee_amount(frm) {
+		calculate_billing_totals(frm);
+	},
+	consultation_fee(frm) {
 		calculate_billing_totals(frm);
 	},
 	charity_percent(frm) {
@@ -527,58 +546,12 @@ frappe.ui.form.on("Patient Visit", {
 	},
 });
 
-// Regular OPD hours end at 5:30 PM - anyone arriving after that is, by the
-// hospital's own convention, an Emergency case regardless of whether it's
-// their first visit or a return one.
-const AFTER_HOURS_CUTOFF_MINUTES = 17 * 60 + 30;
-// The weekend runs long past a single evening cutoff - Saturday afternoon
-// onward, all of Sunday, and Monday morning until OPD hours resume.
-const SATURDAY_EMERGENCY_CUTOFF_MINUTES = 13 * 60 + 30; // 1:30 PM
-const MONDAY_EMERGENCY_END_MINUTES = 8 * 60; // 8:00 AM
-
-// Time is a plain Data field (not Frappe's built-in Time fieldtype) so it can
-// show 12-hour Indian clock time (e.g. "09:25:11 PM") - the Time fieldtype's
-// own picker widget only supports 24-hour format, with no AM/PM option.
-function parse_12h_time(time_str) {
-	const match = /^(\d{1,2}):(\d{2}):(\d{2})\s*(AM|PM)$/i.exec((time_str || "").trim());
-	if (!match) return null;
-	let hours = Number(match[1]) % 12;
-	if (match[4].toUpperCase() === "PM") hours += 12;
-	return { hours, minutes: Number(match[2]), seconds: Number(match[3]) };
-}
-
-function is_after_hours(date_str, time_str) {
-	const parsed = parse_12h_time(time_str);
-	if (!parsed) return false;
-	const minutes = parsed.hours * 60 + parsed.minutes;
-
-	// getDay(): 0 = Sunday ... 6 = Saturday. Falls back to today if the Date
-	// field is somehow blank - a visit is always "now", never dateless.
-	const weekday = frappe.datetime.str_to_obj(date_str || frappe.datetime.get_today()).getDay();
-
-	if (weekday === 1) {
-		// Monday carries both edges: still the weekend's carryover before OPD
-		// opens, and its own regular evening cutoff once it does.
-		return minutes < MONDAY_EMERGENCY_END_MINUTES || minutes >= AFTER_HOURS_CUTOFF_MINUTES;
-	}
-	if (weekday >= 2 && weekday <= 5) {
-		// Tuesday-Friday: after the 5:30 PM cutoff.
-		return minutes >= AFTER_HOURS_CUTOFF_MINUTES;
-	}
-	if (weekday === 6) {
-		// Saturday: from 1:30 PM onward, straight through into Sunday.
-		return minutes >= SATURDAY_EMERGENCY_CUTOFF_MINUTES;
-	}
-	// Sunday: emergency all day, carrying into Monday morning.
-	return true;
-}
-
 function ist_time_now_str() {
 	// Explicit Asia/Kolkata, independent of the framework's own "Now"
 	// default - that one actually prefers whatever timezone happens to be
 	// set on the logged-in User's own profile over the site's, so a single
-	// misconfigured account would otherwise silently throw off the 5:30 PM
-	// cutoff. This hospital only ever operates on Indian time, so the Time
+	// misconfigured account would otherwise silently throw off the
+	// emergency hours. This hospital only ever operates on Indian time, so the Time
 	// field's default is pinned to it directly, with no such dependency.
 	const parts = new Intl.DateTimeFormat("en-US", {
 		timeZone: "Asia/Kolkata",
@@ -601,28 +574,90 @@ function suggest_registration_type(frm, force) {
 	// an existing visit too, not a passive side effect of reopening it.
 	if (!frm.doc.uhin_id || frm.doc.registration_category === "IP") return;
 	if (!frm.is_new() && !force) return;
-	// Once Emergency applies - because it's past 5:30 PM, Front Desk picked
-	// Department = Emergency by hand, or a manual Emergency call was already
-	// made earlier - it's kept even if this runs again later with an earlier
-	// time typed in; never silently downgraded back to General.
-	const already_emergency = (frm.doc.registration_type || "").startsWith("Emergency");
-	const is_emergency =
-		already_emergency ||
-		frm.doc.department_name === "Emergency" ||
-		is_after_hours(frm.doc.date, frm.doc.time);
+	// The server decides General vs Emergency (emergency hours from
+	// Hospital Workflow Settings, the Emergency department, or a type already
+	// picked as Emergency) and New vs Revisit, the same rule the Vue screens use.
 	frappe.call({
-		method: "metta.metta.doctype.patient_visit.patient_visit.has_prior_visit_of_type",
-		args: { uhin_id: frm.doc.uhin_id, emergency: is_emergency ? 1 : 0 },
+		method: "metta.metta.doctype.patient_visit.visit_charges.suggest_visit_types",
+		args: {
+			uhin_id: frm.doc.uhin_id,
+			date: frm.doc.date,
+			time: frm.doc.time,
+			department: frm.doc.department_name,
+			registration_type: frm.doc.registration_type,
+			consultation_type: frm.doc.consultation_type,
+			visit: frm.is_new() ? null : frm.doc.name,
+		},
 		callback(r) {
-			// New Reg vs Revisit is tracked separately per General/Emergency -
-			// a patient who's only ever come in during regular hours is still
-			// a first-time Emergency visit (New Reg) the first time they show
-			// up after 5:30 PM, not a Revisit.
-			const prefix = is_emergency ? "Emergency" : "General";
-			const suffix = r.message ? "Revisit" : "New Reg";
-			frm.set_value("registration_type", `${prefix} ${suffix}`);
+			const types = r.message || {};
+			if (types.registration_type && types.registration_type !== frm.doc.registration_type)
+				frm.set_value("registration_type", types.registration_type);
+			if ((types.consultation_type || "") !== (frm.doc.consultation_type || ""))
+				frm.set_value("consultation_type", types.consultation_type || "");
 		},
 	});
+}
+
+function refresh_visit_fees(frm, which) {
+	// A preview only: the server sets the fees again on save. On a saved
+	// visit, like the server, only the fee whose inputs changed is re-priced.
+	const all = frm.is_new() || !which;
+	if (frm.doc.registration_category === "IP") return;
+	frappe.call({
+		method: "metta.metta.doctype.patient_visit.visit_charges.get_visit_fees",
+		args: {
+			uhin_id: frm.doc.uhin_id,
+			registration_type: frm.doc.registration_type,
+			consultation_type: frm.doc.consultation_type,
+			doctor: frm.doc.doctor_name,
+			visit: frm.is_new() ? null : frm.doc.name,
+		},
+		callback(r) {
+			const fees = r.message || {};
+			if (all || which === "registration") {
+				frm.set_value("fee_amount", flt(fees.fee_amount));
+				show_registration_paid_in(frm, fees.registration_paid_in);
+			}
+			if (all || which === "consultation")
+				frm.set_value("consultation_fee", flt(fees.consultation_fee));
+		},
+	});
+}
+
+// Under a 0 registration fee: where the one-time fee was paid, so the
+// front desk can tell the patient instead of seeing an unexplained 0.
+function show_registration_paid_in(frm, paid_in) {
+	const text = paid_in?.visit
+		? __("Paid on first visit · {0} ({1})", [
+				paid_in.visit,
+				frappe.datetime.str_to_user(paid_in.date),
+		  ])
+		: "";
+	frm.set_df_property("fee_amount", "description", text);
+}
+
+function load_registration_paid_in(frm) {
+	if (frm.is_new() || frm.doc.registration_category === "IP" || flt(frm.doc.fee_amount)) {
+		show_registration_paid_in(frm, null);
+		return;
+	}
+	if (!frm.doc.registration_type || !frm.doc.uhin_id) return;
+	frappe.call({
+		method: "metta.metta.doctype.patient_visit.visit_charges.get_visit_fees",
+		args: {
+			uhin_id: frm.doc.uhin_id,
+			registration_type: frm.doc.registration_type,
+			visit: frm.doc.name,
+		},
+		callback(r) {
+			show_registration_paid_in(frm, (r.message || {}).registration_paid_in);
+		},
+	});
+}
+
+// Registration fee + consultation fee: what charity / discount applies to.
+function visit_gross(frm) {
+	return flt(frm.doc.fee_amount) + flt(frm.doc.consultation_fee);
 }
 
 function bed_tile_html(bed) {
@@ -822,7 +857,7 @@ function update_charity_field_labels(frm, adjustment_type) {
 function sync_charity_amount_from_percent(frm) {
 	if (frm._charity_syncing || frm.doc.billing_category !== "General") return false;
 	frm._charity_syncing = true;
-	const amount = (flt(frm.doc.fee_amount) * flt(frm.doc.charity_percent)) / 100;
+	const amount = (visit_gross(frm) * flt(frm.doc.charity_percent)) / 100;
 	frm.set_value("charity_amount", amount).then(() => {
 		frm._charity_syncing = false;
 		calculate_billing_totals(frm);
@@ -831,10 +866,10 @@ function sync_charity_amount_from_percent(frm) {
 }
 
 function sync_charity_percent_from_amount(frm) {
-	if (frm._charity_syncing || frm.doc.billing_category !== "General" || !flt(frm.doc.fee_amount))
+	if (frm._charity_syncing || frm.doc.billing_category !== "General" || !visit_gross(frm))
 		return false;
 	frm._charity_syncing = true;
-	const percent = (flt(frm.doc.charity_amount) / flt(frm.doc.fee_amount)) * 100;
+	const percent = (flt(frm.doc.charity_amount) / visit_gross(frm)) * 100;
 	frm.set_value("charity_percent", percent).then(() => {
 		frm._charity_syncing = false;
 		calculate_billing_totals(frm);
@@ -849,6 +884,7 @@ function calculate_billing_totals(frm) {
 	const adjustment_type =
 		adjustment && adjustment.charity_status === "Active" ? adjustment.adjustment_type : null;
 	update_charity_field_labels(frm, adjustment_type);
+	const gross = visit_gross(frm);
 	const raw_percent = ["Charity", "Increase"].includes(adjustment_type)
 		? flt(frm.doc.charity_percent)
 		: 0;
@@ -859,12 +895,10 @@ function calculate_billing_totals(frm) {
 	// "Increase" is only decided below, at Net Amount.
 	const discount_amount =
 		flt(frm.doc.charity_amount) > 0
-			? Math.min(flt(frm.doc.charity_amount), flt(frm.doc.fee_amount))
-			: (flt(frm.doc.fee_amount) * raw_percent) / 100;
+			? Math.min(flt(frm.doc.charity_amount), gross)
+			: (gross * raw_percent) / 100;
 	const net_amount =
-		adjustment_type === "Increase"
-			? flt(frm.doc.fee_amount) + discount_amount
-			: flt(frm.doc.fee_amount) - discount_amount;
+		adjustment_type === "Increase" ? gross + discount_amount : gross - discount_amount;
 	frm.set_value("discount_amount", discount_amount);
 	frm.set_value("net_amount", net_amount);
 }

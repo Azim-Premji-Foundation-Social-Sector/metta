@@ -336,7 +336,7 @@
  "index_web_pages_for_search": 1,
  "is_submittable": 1,
  "links": [],
- "modified": "2026-10-29 14:00:00.000000",
+ "modified": "2026-12-31 15:00:00.000000",
  "modified_by": "Administrator",
  "module": "Sales",
  "name": "Billing",
@@ -358,10 +358,15 @@
    "write": 1
   },
   {
+   "amend": 1,
+   "cancel": 1,
+   "create": 1,
    "print": 1,
    "read": 1,
    "report": 1,
-   "role": "Pharmacy Staff"
+   "role": "Pharmacy Staff",
+   "submit": 1,
+   "write": 1
   },
   {
    "amend": 1,

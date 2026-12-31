@@ -4,10 +4,13 @@
 			class="w-full max-w-sm space-y-4 rounded-xl bg-white p-6 shadow-sm ring-1 ring-gray-200"
 			@submit.prevent="submit"
 		>
-			<!-- Same logo as the CHW app's login. -->
+			<!-- The hospital's own logo and app name from Settings (the theme is
+  readable before login), else the built-in logo. -->
 			<div class="flex flex-col items-center gap-2 pb-2">
-				<img :src="logo" alt="" class="h-28 w-28 object-contain" />
-				<h1 class="text-xl font-bold tracking-tight text-brand-800">LCH HMIS</h1>
+				<img :src="theme.logo || logo" alt="" class="h-28 w-28 object-contain" />
+				<h1 class="text-xl font-bold tracking-tight text-brand-800">
+					{{ theme.app_name }}
+				</h1>
 			</div>
 			<FormControl
 				v-model="email"
@@ -40,8 +43,9 @@
 import { ref } from "vue";
 import { Button, ErrorMessage, FormControl } from "frappe-ui";
 import { loginResource } from "@/data/session";
+import { theme } from "@/data/theme";
 
-const logo = `${import.meta.env.BASE_URL}logo-full.png`;
+const logo = `${import.meta.env.BASE_URL}logo.svg`;
 
 const email = ref("");
 const password = ref("");

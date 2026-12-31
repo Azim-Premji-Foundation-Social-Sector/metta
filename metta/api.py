@@ -11,7 +11,11 @@ import frappe
 from frappe import _
 from frappe.utils import cint
 
+from metta.metta.doctype.hospital_workflow_settings.hospital_workflow_settings import (
+	client_settings as hospital_client_settings,
+)
 from metta.metta.doctype.patient_registration.patient_registration import link_chw_field_record
+from metta.sales.doctype.billing_settings.billing_settings import client_settings
 
 # Copied from the Patient Registration onto the new OP visit - the same values
 # Patient Visit's own fetch_from (uhin_id.*) pulls in when Desk picks a UHIN.
@@ -264,13 +268,17 @@ def get_session_context():
 		"user": user,
 		"full_name": frappe.utils.get_fullname(user),
 		"roles": frappe.get_roles(user),
+		# Billing counter mode and bill print sizes: the sidebar, landing
+		# screen and billing forms all depend on them.
+		"billing": client_settings(),
+		"hospital": hospital_client_settings(),
 	}
 
 
 # App look set from the Vue Settings screen (logo, names, the two theme
 # colours). Kept as site-wide defaults rather than a new doctype, so nothing
 # in Desk changes and no migrate is needed. Empty values mean "use the
-# built-in look" (deep ocean blue + orange, LCH HMIS).
+# built-in look" (see DEFAULT_THEME in frontend/src/data/theme.js).
 THEME_KEYS = ("app_name", "hospital_name", "logo", "brand_color", "accent_color")
 _HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
 

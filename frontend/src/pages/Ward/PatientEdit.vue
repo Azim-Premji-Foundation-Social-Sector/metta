@@ -227,6 +227,7 @@
 			</section>
 
 			<section
+				v-if="SHOW_ABHA"
 				id="sec-abha"
 				class="flex scroll-mt-4 flex-col gap-4 rounded-xl border border-gray-200 bg-white p-5"
 			>
@@ -331,7 +332,7 @@
 						readonly
 					/>
 					<SelectField
-						v-if="reg.billing_category === 'Staff Dependent'"
+						v-if="reg.is_staff_family"
 						id="dependent_relationship"
 						v-model="reg.dependent_relationship"
 						label="Relationship to Staff"
@@ -386,6 +387,7 @@ import {
 	ageFromDob,
 	dependentAgedOut,
 	flt,
+	SHOW_ABHA,
 } from "@/data/registrationRules";
 import { useUnsavedGuard } from "@/data/ward/rules";
 
@@ -396,7 +398,7 @@ const GRID = "row-fit grid grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-2 min-[1280p
 const SECTIONS = [
 	{ id: "sec-details", label: "Patient details" },
 	{ id: "sec-address", label: "Address" },
-	{ id: "sec-abha", label: "ABHA" },
+	...(SHOW_ABHA ? [{ id: "sec-abha", label: "ABHA" }] : []),
 	{ id: "sec-emergency", label: "Emergency contact" },
 	{ id: "sec-billing", label: "Billing category" },
 ];
@@ -426,7 +428,8 @@ const dirty = computed(() => !!reg.value && JSON.stringify(reg.value) !== snapsh
 const showCompany = computed(
 	() =>
 		!!reg.value?.billing_category &&
-		!FIXED_BILLING_CATEGORIES.includes(reg.value.billing_category)
+		!FIXED_BILLING_CATEGORIES.includes(reg.value.billing_category) &&
+		!reg.value.is_staff_family
 );
 
 // reqd + mandatory_depends_on
@@ -518,10 +521,10 @@ watch(
 );
 
 function checkDependentAgedOut() {
-	if (reg.value.billing_category !== "Staff Dependent") return;
+	if (!reg.value.is_staff_family) return;
 	if (dependentAgedOut(reg.value.dependent_relationship, reg.value.age)) {
 		agedOutNote.value =
-			"A Staff Dependent son or daughter aged 21 or over is billed as General.";
+			"A staff family son or daughter over the age limit is billed as General.";
 		reg.value.billing_category = "General";
 	}
 }
@@ -623,8 +626,8 @@ watch(
 	}
 );
 
-// billing_category: fixed category clears Company; leaving Staff Dependent
-// clears Relationship to Staff; label; charity % preview (the server
+// billing_category: fixed category clears Company; leaving a staff family
+// category clears Relationship to Staff; label; charity % preview (the server
 // re-reads it from the category on save, and General is always 0).
 watch(
 	() => reg.value?.billing_category,
@@ -632,10 +635,22 @@ watch(
 		if (!ready) return;
 		const r = reg.value;
 		if (category !== "General") agedOutNote.value = "";
-		if (FIXED_BILLING_CATEGORIES.includes(category) && r.corporate_customer)
+		// fetch_from billing_category.staff_family
+		try {
+			const c = category
+				? await getValue("Category Price Adjustment", category, "staff_family")
+				: null;
+			if (r.billing_category === category) r.is_staff_family = c?.staff_family ? 1 : 0;
+		} catch {
+			r.is_staff_family = 0;
+		}
+		if (
+			(FIXED_BILLING_CATEGORIES.includes(category) || r.is_staff_family) &&
+			r.corporate_customer
+		)
 			r.corporate_customer = "";
-		if (category !== "Staff Dependent" && r.dependent_relationship)
-			r.dependent_relationship = "";
+		if (!r.is_staff_family && r.dependent_relationship) r.dependent_relationship = "";
+		checkDependentAgedOut();
 		updateCharityLabel(category);
 		if (!category || category === "General") {
 			r.charity_percent = 0;

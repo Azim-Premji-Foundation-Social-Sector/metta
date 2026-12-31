@@ -1,0 +1,70 @@
+{
+ "actions": [],
+ "creation": "2026-12-31 19:00:00",
+ "doctype": "DocType",
+ "document_type": "Setup",
+ "engine": "InnoDB",
+ "field_order": [
+  "expiry_section",
+  "expiry_alert_days",
+  "expiring_soon_days",
+  "column_break_expiry",
+  "expiry_alert_roles"
+ ],
+ "fields": [
+  {
+   "fieldname": "expiry_section",
+   "fieldtype": "Section Break",
+   "label": "Expiry Alerts"
+  },
+  {
+   "default": "15",
+   "fieldname": "expiry_alert_days",
+   "fieldtype": "Int",
+   "label": "Email Alert for Batches Expiring Within (Days)",
+   "non_negative": 1,
+   "reqd": 1
+  },
+  {
+   "default": "90",
+   "fieldname": "expiring_soon_days",
+   "fieldtype": "Int",
+   "label": "Mark Stock \"Expiring Soon\" Within (Days)",
+   "non_negative": 1,
+   "reqd": 1
+  },
+  {
+   "fieldname": "column_break_expiry",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "expiry_alert_roles",
+   "fieldtype": "Table MultiSelect",
+   "label": "Who Gets the Expiry Email (Empty = System Managers)",
+   "options": "Has Role"
+  }
+ ],
+ "index_web_pages_for_search": 1,
+ "issingle": 1,
+ "links": [],
+ "modified": "2027-01-01 10:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Stock",
+ "name": "HMIS Stock Settings",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "email": 1,
+   "print": 1,
+   "read": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  }
+ ],
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 1
+}

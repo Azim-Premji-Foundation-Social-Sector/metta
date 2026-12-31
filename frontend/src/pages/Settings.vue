@@ -62,50 +62,18 @@
 				<FormSection title="Logo & name" icon="image">
 					<div class="flex flex-col gap-1">
 						<span class="ctl-label">Logo</span>
-						<div class="flex items-center gap-3">
-							<span
-								class="flex h-14 w-14 shrink-0 items-center justify-center rounded-lg border border-dashed border-gray-300 bg-gray-50 p-1"
-							>
-								<img
-									:src="draft.logo || defaultLogo"
-									alt=""
-									class="h-full w-full object-contain"
-								/>
-							</span>
-							<div class="flex flex-col gap-1.5">
-								<label
-									class="flex h-8 cursor-pointer items-center gap-1.5 rounded-md bg-gray-100 px-3 text-sm font-medium hover:bg-gray-200"
-									:class="!canSave && 'pointer-events-none opacity-60'"
-								>
-									<LucideIcon name="upload" class="h-4 w-4" />{{
-										uploading ? "Uploading…" : "Upload logo"
-									}}
-									<input
-										type="file"
-										accept="image/*"
-										class="sr-only"
-										:disabled="!canSave || uploading"
-										@change="upload($event.target.files[0])"
-									/>
-								</label>
-								<button
-									v-if="draft.logo"
-									type="button"
-									class="text-left text-xs text-gray-600 hover:underline"
-									:disabled="!canSave"
-									@click="draft.logo = ''"
-								>
-									Use default logo
-								</button>
-							</div>
-						</div>
+						<LogoPicker
+							v-model="draft.logo"
+							:default-src="defaultLogo"
+							:can-save="canSave"
+						/>
 					</div>
 					<TextField
 						id="app_name"
 						v-model="draft.app_name"
 						label="App name"
 						:readonly="!canSave"
-						placeholder="LCH HMIS"
+						placeholder="HMIS"
 					/>
 					<TextField
 						id="hospital_name"
@@ -786,49 +754,7 @@
 					<FormSection title="Hospital identity on printouts" icon="building-2">
 						<div class="flex flex-col gap-1 span-row">
 							<span class="ctl-label">Logo</span>
-							<div class="flex items-center gap-3">
-								<span
-									class="flex h-14 w-14 shrink-0 items-center justify-center rounded-lg border border-dashed border-gray-300 bg-gray-50 p-1"
-								>
-									<img
-										v-if="printDraft.logo"
-										:src="printDraft.logo"
-										alt=""
-										class="h-full w-full object-contain"
-									/>
-									<LucideIcon
-										v-else
-										name="building-2"
-										class="h-5 w-5 text-gray-300"
-									/>
-								</span>
-								<div class="flex flex-col gap-1.5">
-									<label
-										class="flex h-8 cursor-pointer items-center gap-1.5 rounded-md bg-gray-100 px-3 text-sm font-medium hover:bg-gray-200"
-										:class="!canSave && 'pointer-events-none opacity-60'"
-									>
-										<LucideIcon name="upload" class="h-4 w-4" />{{
-											logoUploading ? "Uploading…" : "Upload logo"
-										}}
-										<input
-											type="file"
-											accept="image/*"
-											class="sr-only"
-											:disabled="!canSave || logoUploading"
-											@change="uploadLogo($event.target.files[0])"
-										/>
-									</label>
-									<button
-										v-if="printDraft.logo"
-										type="button"
-										class="text-left text-xs text-gray-600 hover:underline"
-										:disabled="!canSave"
-										@click="printDraft.logo = ''"
-									>
-										Use default logo
-									</button>
-								</div>
-							</div>
+							<LogoPicker v-model="printDraft.logo" :can-save="canSave" />
 							<span class="text-xs text-gray-600"
 								>Shown next to the hospital name on every printout's letterhead.
 								Every doctor/hospital using this app sets their own here.</span
@@ -839,7 +765,7 @@
 							v-model="printDraft.hospital_name"
 							label="Hospital name"
 							:readonly="!canSave"
-							placeholder="LANDOUR COMMUNITY HOSPITAL"
+							placeholder="CITY GENERAL HOSPITAL"
 						/>
 						<TextField
 							id="pf_tagline"
@@ -923,6 +849,19 @@
 				</aside>
 			</div>
 		</div>
+
+		<!-- Settings doctypes, each drawn from its own fields. Kept mounted
+    (v-show) so switching tabs keeps unsaved edits for the one Save. -->
+		<SettingsDocTab
+			v-for="t in DOC_TABS"
+			v-show="t.tabs.includes(tab)"
+			:key="t.doctype"
+			:ref="(el) => (docTabs[t.doctype] = el)"
+			:doctype="t.doctype"
+			:icon="TABS.find((x) => x.id === tab)?.icon"
+			:sections="t.sections?.[tab] || []"
+			:can-save="canSave"
+		/>
 	</AppLayout>
 </template>
 
@@ -932,6 +871,8 @@ import AppLayout from "@/components/AppLayout.vue";
 import SectionTitle from "@/components/SectionTitle.vue";
 import FormSection from "@/components/FormSection.vue";
 import TextField from "@/components/TextField.vue";
+import SettingsDocTab from "@/components/SettingsDocTab.vue";
+import LogoPicker from "@/components/LogoPicker.vue";
 import LucideIcon from "@/components/LucideIcon.vue";
 import { api, errorText } from "@/data/api";
 import { hasRole } from "@/data/session";
@@ -1020,14 +961,30 @@ function familyOf(kind, hex) {
 	);
 }
 
-const defaultLogo = `${import.meta.env.BASE_URL}logo-mark.png`;
+const defaultLogo = `${import.meta.env.BASE_URL}logo.svg`;
 const canSave = computed(() => hasRole("System Manager"));
 
+// In the order a hospital works: who it is, registration and visits
+// (wards included), billing, lab, stock; the look of the app last.
 const TABS = [
+	{ id: "print", label: "Hospital & Print", icon: "printer" },
+	{ id: "registration", label: "Registration & Visits", icon: "id-card" },
+	{ id: "billing", label: "Billing", icon: "receipt-text" },
+	{ id: "lab", label: "Lab", icon: "flask-conical" },
+	{ id: "stock", label: "Stock", icon: "package" },
 	{ id: "appearance", label: "Appearance", icon: "palette" },
-	{ id: "print", label: "Print Format", icon: "printer" },
 ];
-const tab = ref("appearance");
+// Every hospital-level setting lives on this one screen; these tabs are
+// settings doctypes drawn by SettingsDocTab.
+const DOC_TABS = [
+	{ tabs: ["billing"], doctype: "Billing Settings" },
+	{ tabs: ["lab"], doctype: "Lab Settings" },
+	{ tabs: ["stock"], doctype: "HMIS Stock Settings" },
+	{ tabs: ["registration"], doctype: "Hospital Workflow Settings" },
+];
+const docTabs = reactive({});
+const docTabsChanged = computed(() => Object.values(docTabs).some((t) => t?.changed));
+const tab = ref("print");
 
 // What is saved now, and what is being edited. The edit previews live on
 // every screen; leaving without saving puts the saved look back.
@@ -1387,7 +1344,8 @@ const printChanged = computed(
 const changed = computed(
 	() =>
 		Object.keys(DEFAULT_THEME).some((k) => (draft[k] || "") !== (savedTheme.value[k] || "")) ||
-		printChanged.value
+		printChanged.value ||
+		docTabsChanged.value
 );
 
 // Selected family per colour, found from the colour now in use.
@@ -1422,6 +1380,7 @@ function undo() {
 	Object.assign(draft, savedTheme.value);
 	syncFamilies();
 	Object.assign(printDraft, savedPrint.value);
+	Object.values(docTabs).forEach((t) => t?.undo());
 }
 function restoreDefault() {
 	Object.assign(draft, DEFAULT_THEME);
@@ -1455,6 +1414,8 @@ async function save() {
 			Object.assign(printDraft, savedPrint.value);
 		}
 
+		for (const t of Object.values(docTabs)) if (t?.changed) await t.save();
+
 		error.value = false;
 		message.value = "Saved. Everyone sees the new look the next time a page loads.";
 	} catch (err) {
@@ -1462,60 +1423,6 @@ async function save() {
 		message.value = errorText(err) || "Could not save.";
 	} finally {
 		saving.value = false;
-	}
-}
-
-// Frappe's own upload endpoint (public file, so the logo shows on the login page too).
-const uploading = ref(false);
-async function upload(file) {
-	if (!file) return;
-	uploading.value = true;
-	message.value = "";
-	try {
-		const fd = new FormData();
-		fd.append("file", file, file.name);
-		fd.append("is_private", "0");
-		const res = await fetch("/api/method/upload_file", {
-			method: "POST",
-			headers: window.csrf_token ? { "X-Frappe-CSRF-Token": window.csrf_token } : {},
-			body: fd,
-		});
-		const data = await res.json();
-		if (!res.ok) throw new Error(data?._server_messages || data?.exception || "Upload failed");
-		draft.logo = data.message.file_url;
-	} catch (err) {
-		error.value = true;
-		message.value = errorText(err) || "Upload failed.";
-	} finally {
-		uploading.value = false;
-	}
-}
-
-// Same upload endpoint as the Appearance logo above - this one just writes
-// into printDraft.logo (the letterhead logo) instead of draft.logo (the
-// on-screen app logo). Every hospital using this app sets its own here.
-const logoUploading = ref(false);
-async function uploadLogo(file) {
-	if (!file) return;
-	logoUploading.value = true;
-	message.value = "";
-	try {
-		const fd = new FormData();
-		fd.append("file", file, file.name);
-		fd.append("is_private", "0");
-		const res = await fetch("/api/method/upload_file", {
-			method: "POST",
-			headers: window.csrf_token ? { "X-Frappe-CSRF-Token": window.csrf_token } : {},
-			body: fd,
-		});
-		const data = await res.json();
-		if (!res.ok) throw new Error(data?._server_messages || data?.exception || "Upload failed");
-		printDraft.logo = data.message.file_url;
-	} catch (err) {
-		error.value = true;
-		message.value = errorText(err) || "Upload failed.";
-	} finally {
-		logoUploading.value = false;
 	}
 }
 

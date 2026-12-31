@@ -291,6 +291,14 @@
 						:readonly="!canWrite"
 					/>
 					<LinkField
+						v-if="showConsultation"
+						id="consultation_type"
+						v-model="doc.consultation_type"
+						doctype="Consultation Type"
+						label="Consultation Type"
+						:readonly="!canWrite"
+					/>
+					<LinkField
 						id="department_name"
 						v-model="doc.department_name"
 						doctype="Department"
@@ -322,12 +330,22 @@
 				id="sec-fee"
 				class="flex scroll-mt-4 flex-col gap-4 rounded-xl border border-gray-200 bg-white p-5"
 			>
-				<SubHeading icon="indian-rupee">Registration fee</SubHeading>
+				<SubHeading icon="indian-rupee">{{
+					showConsultation ? "Fees" : "Registration fee"
+				}}</SubHeading>
 				<div :class="GRID">
 					<TextField
 						id="fee_amount"
 						:model-value="money(doc.fee_amount)"
-						label="Fee Amount"
+						label="Registration Fee"
+						:hint="registrationPaidHint(registrationPaidIn)"
+						readonly
+					/>
+					<TextField
+						v-if="showConsultation"
+						id="consultation_fee"
+						:model-value="money(doc.consultation_fee)"
+						label="Consultation Fee"
 						readonly
 					/>
 					<LinkField
@@ -597,15 +615,17 @@ import BedChooser from "@/components/ward/BedChooser.vue";
 import PatientBar from "@/components/PatientBar.vue";
 import SectionJump from "@/components/SectionJump.vue";
 import RecordActivity from "@/components/RecordActivity.vue";
-import { api, getValue, errorText, VISIT } from "@/data/api";
+import { api, getValue, errorText, VISIT, VISIT_CHARGES } from "@/data/api";
+import { session } from "@/data/session";
 import { formatValue } from "@/data/meta";
 import {
 	OPTIONS,
 	FIXED_BILLING_CATEGORIES,
 	cleanPhone,
-	isAfterHours,
 	flt,
 	billingTotals,
+	visitGross,
+	registrationPaidHint,
 } from "@/data/registrationRules";
 import {
 	VISIT_OPTIONS,
@@ -770,6 +790,7 @@ async function load() {
 	await nextTick();
 	ready = true;
 	loadSideInfo();
+	loadRegistrationPaidIn();
 }
 
 function setDoc(d) {
@@ -895,36 +916,74 @@ watch(
 async function suggestRegistrationType() {
 	const d = doc.value;
 	if (!d.uhin_id || isIP.value) return;
-	const alreadyEmergency = (d.registration_type || "").startsWith("Emergency");
-	const isEmergency =
-		alreadyEmergency || d.department_name === "Emergency" || isAfterHours(d.date, d.time);
+	// Same server rule as Desk: emergency hours, Emergency department, New/Revisit.
 	try {
-		const revisit = await api(`${VISIT}.has_prior_visit_of_type`, {
+		const types = await api(`${VISIT_CHARGES}.suggest_visit_types`, {
 			uhin_id: d.uhin_id,
-			emergency: isEmergency ? 1 : 0,
+			date: d.date,
+			time: d.time,
+			department: d.department_name,
+			registration_type: d.registration_type,
+			consultation_type: d.consultation_type,
+			visit: d.name,
 		});
-		d.registration_type = `${isEmergency ? "Emergency" : "General"} ${
-			revisit ? "Revisit" : "New Reg"
-		}`;
+		if (types?.registration_type) d.registration_type = types.registration_type;
+		d.consultation_type = types?.consultation_type || "";
 	} catch {
 		// Left as it was.
 	}
 }
 
-// registration_type -> fee_amount (fetch_from registration_type.fee_amount)
+// Desk depends_on for consultation_type / consultation_fee
+const showConsultation = computed(
+	() =>
+		!isIP.value &&
+		(!!session.hospital?.collect_consultation_fee || !!doc.value?.consultation_type)
+);
+
+// The earlier visit where a one-time registration fee was paid, if any.
+const registrationPaidIn = ref(null);
+async function loadRegistrationPaidIn() {
+	const d = doc.value;
+	registrationPaidIn.value = null;
+	if (isIP.value || flt(d.fee_amount) || !d.registration_type || !d.uhin_id) return;
+	try {
+		const fees = await api(`${VISIT_CHARGES}.get_visit_fees`, {
+			uhin_id: d.uhin_id,
+			registration_type: d.registration_type,
+			visit: d.name,
+		});
+		registrationPaidIn.value = fees?.registration_paid_in || null;
+	} catch {
+		// No hint, the fee itself is still right.
+	}
+}
+
+// registration_type / consultation_type / doctor_name -> both fees (the
+// server sets them again on save).
 watch(
-	() => doc.value?.registration_type,
-	async (type) => {
-		if (!ready) return;
-		if (!type) {
-			doc.value.fee_amount = 0;
-			return;
-		}
+	() => [doc.value?.registration_type, doc.value?.consultation_type, doc.value?.doctor_name],
+	async ([regType, consType, doctor], [oldRegType, oldConsType, oldDoctor]) => {
+		if (!ready || isIP.value) return;
 		try {
-			const r = await getValue("Registration type Master", type, "fee_amount");
-			if (doc.value.registration_type === type) doc.value.fee_amount = flt(r?.fee_amount);
+			const fees = await api(`${VISIT_CHARGES}.get_visit_fees`, {
+				uhin_id: doc.value.uhin_id,
+				registration_type: regType || null,
+				consultation_type: consType || null,
+				doctor: doctor || null,
+				visit: doc.value.name,
+			});
+			if (doc.value.registration_type !== regType) return;
+			// Like the server: a changed doctor or consultation type never
+			// re-prices the registration fee already charged.
+			if (regType !== oldRegType) {
+				doc.value.fee_amount = flt(fees?.fee_amount);
+				registrationPaidIn.value = fees?.registration_paid_in || null;
+			}
+			if (consType !== oldConsType || doctor !== oldDoctor)
+				doc.value.consultation_fee = flt(fees?.consultation_fee);
 		} catch {
-			// The server re-fetches on save.
+			// The server sets both fees on save.
 		}
 	}
 );
@@ -951,7 +1010,7 @@ watch(
 			d.charity_percent = flt(a?.charity_percent);
 			d.adjustment_type = a?.adjustment_type || "";
 			if (category === "General")
-				d.charity_amount = (flt(d.fee_amount) * flt(d.charity_percent)) / 100;
+				d.charity_amount = (visitGross(d) * flt(d.charity_percent)) / 100;
 			// Company patients normally go on their employer's credit account - not
 			// for IP, where Payment Mode / Corporate Customer are hidden.
 			if (d.company_name && !d.payment_mode && !isIP.value)
@@ -966,12 +1025,12 @@ watch(
 function onCharityPercent(v) {
 	doc.value.charity_percent = v;
 	if (doc.value.billing_category === "General")
-		doc.value.charity_amount = (flt(doc.value.fee_amount) * flt(v)) / 100;
+		doc.value.charity_amount = (visitGross(doc.value) * flt(v)) / 100;
 }
 function onCharityAmount(v) {
 	doc.value.charity_amount = v;
-	if (doc.value.billing_category === "General" && flt(doc.value.fee_amount))
-		doc.value.charity_percent = (flt(v) / flt(doc.value.fee_amount)) * 100;
+	if (doc.value.billing_category === "General" && visitGross(doc.value))
+		doc.value.charity_percent = (flt(v) / visitGross(doc.value)) * 100;
 }
 
 // A hidden Payment Mode / Corporate Customer is cleared, never left to block

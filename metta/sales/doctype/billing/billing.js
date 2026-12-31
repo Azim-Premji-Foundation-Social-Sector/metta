@@ -76,9 +76,12 @@ frappe.ui.form.on("Billing", {
 		frm.fields_dict.ip_id.set_disp_area = show_id_not_title;
 	},
 	refresh(frm) {
+		set_bill_type_for_role(frm);
 		if (!frm.is_new()) {
 			frm.add_custom_button(__("Print"), () =>
-				metta.print_preview.show(frm, "Billing Receipt", { title: __("Patient Bill") })
+				metta.print_preview.show(frm, bill_print_format(frm.doc.bill_type), {
+					title: __("Patient Bill"),
+				})
 			);
 		}
 
@@ -779,13 +782,56 @@ function show_advance_low_balance_indicator(frm, balance) {
 	frm.refresh_field("advance_available");
 }
 
+// Billing Settings, sent in boot (billing_settings.boot_session).
+function separate_counters() {
+	return !!frappe.boot.metta_billing?.separate_counters;
+}
+
+function bill_print_format(bill_type) {
+	// Billing Settings > Bill Print: the format for this bill's paper size.
+	return (
+		frappe.boot.metta_billing?.print?.[bill_type || "Service"]?.print_format ||
+		"Billing Receipt"
+	);
+}
+
 function ensure_bill_type_includes(frm, kind) {
-	// kind is "Pharmacy" or "Service" - widens Bill Type only as far as
-	// needed to reveal that section (Pharmacy+Service both present -> Mixed),
-	// never narrows a choice that already covers it.
+	// kind is "Pharmacy" or "Service". With one counter, widens Bill Type
+	// only as far as needed to reveal that section (both -> Mixed), never
+	// narrowing a choice that already covers it. With separate counters
+	// there is no Mixed: a blank Bill Type takes this kind and a bill of the
+	// other kind says no (returns false) - the caller then skips the row.
 	const bt = frm.doc.bill_type;
-	if (bt === kind || bt === "Mixed") return;
+	if (bt === kind || bt === "Mixed") return true;
+	if (separate_counters()) {
+		if (bt) return false;
+		frm.set_value("bill_type", kind);
+		return true;
+	}
 	frm.set_value("bill_type", bt ? "Mixed" : kind);
+	return true;
+}
+
+function bill_types_for_role() {
+	// Same rule as allowed_bill_types() in billing.py (separate counters).
+	const roles = frappe.user_roles || [];
+	if (["System Manager", "Account Staff", "Management"].some((r) => roles.includes(r)))
+		return ["Pharmacy", "Service"];
+	const types = [];
+	if (roles.includes("Pharmacy Staff")) types.push("Pharmacy");
+	if (roles.includes("Billing Staff")) types.push("Service");
+	return types.length ? types : ["Pharmacy", "Service"];
+}
+
+function set_bill_type_for_role(frm) {
+	// Separate counters only: just this user's own bill types in the
+	// dropdown; with just one, a new bill starts on it, so the counter never
+	// has to pick. One counter keeps every type, as before.
+	if (!separate_counters() || frm.doc.docstatus !== 0 || frm.doc.bill_type === "Mixed") return;
+	const types = bill_types_for_role();
+	frm.set_df_property("bill_type", "options", ["", ...types].join("\n"));
+	if (frm.is_new() && !frm.doc.bill_type && types.length === 1)
+		frm.set_value("bill_type", types[0]);
 }
 
 function suggest_registration_charity(frm) {
@@ -820,7 +866,9 @@ function add_admission_charge_if_due(frm) {
 			// It's a charge, not a stock item - Service Items, not Pharmacy
 			// Items. Make sure Bill Type actually reveals that section, since
 			// this row is about to land in it regardless of what's picked.
-			ensure_bill_type_includes(frm, "Service");
+			// With separate counters a pharmacy bill leaves it for the service
+			// counter's bill.
+			if (!ensure_bill_type_includes(frm, "Service")) return;
 			// Reuse an existing blank row in that table if one's already
 			// sitting there empty, rather than adding a second row next to it.
 			const blank_row = (frm.doc.service_items || []).find((row) => !row.item);
@@ -842,7 +890,7 @@ function offer_pending_consultations(frm) {
 
 	frappe.call({
 		method: "metta.sales.doctype.billing.billing.get_unbilled_consultations_for_patient",
-		args: { patient: frm.doc.patient },
+		args: { patient: frm.doc.patient, bill_type: frm.doc.bill_type || null },
 		callback(r) {
 			const consultations = r.message || [];
 			if (!consultations.length) return;
@@ -1119,7 +1167,7 @@ function load_consultation_items(frm, consultation) {
 
 	frappe.call({
 		method: "metta.sales.doctype.billing.billing.get_billing_items_for_consultation",
-		args: { consultation },
+		args: { consultation, bill_type: frm.doc.bill_type || null },
 		callback(r) {
 			if (!r.message) return;
 			const data = r.message;
@@ -1148,10 +1196,12 @@ function load_consultation_items(frm, consultation) {
 				row.amount = i.amount;
 				row.batch_no = i.batch_no;
 			};
-			data.pharmacy_items.forEach((i) => fill_row("pharmacy_items", i));
-			data.service_items.forEach((i) => fill_row("service_items", i));
-			if (data.pharmacy_items.length) ensure_bill_type_includes(frm, "Pharmacy");
-			if (data.service_items.length) ensure_bill_type_includes(frm, "Service");
+			// With separate counters the server sends only this counter's
+			// items; a kind this bill can't hold is skipped.
+			if (data.pharmacy_items.length && ensure_bill_type_includes(frm, "Pharmacy"))
+				data.pharmacy_items.forEach((i) => fill_row("pharmacy_items", i));
+			if (data.service_items.length && ensure_bill_type_includes(frm, "Service"))
+				data.service_items.forEach((i) => fill_row("service_items", i));
 			frm.refresh_field("pharmacy_items");
 			frm.refresh_field("service_items");
 			// Only "Load Prescribed Items" itself is meant to go away once used -

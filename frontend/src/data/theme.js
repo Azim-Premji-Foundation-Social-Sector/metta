@@ -6,7 +6,7 @@ import { api } from "@/data/api";
 // variables (index.css), so changing them here recolours the whole app at
 // once - no rebuild. Empty values fall back to the built-in look.
 export const DEFAULT_THEME = {
-	app_name: "LCH HMIS",
+	app_name: "HMIS",
 	hospital_name: "",
 	logo: "",
 	// The CHW app's colours (chw/frontend/tailwind.config.js), so both apps of

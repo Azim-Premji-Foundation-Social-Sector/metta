@@ -76,21 +76,33 @@ frappe.ui.form.on("Doctor Consultation", {
 				});
 			}).addClass("btn-primary");
 
-			// Billing-only - Pharmacy no longer raises the bill itself, only
-			// Billing does, covering everything prescribed (medicines AND
-			// suggested tests) in one consolidated Billing record. A Doctor
-			// opening their own consultation never sees this button.
+			// Only the billing counters see this button; a Doctor opening their
+			// own consultation never does. Billing Settings > Billing Counters:
+			// - One counter: Billing Staff bill everything prescribed (medicines
+			//   AND tests) in one consolidated bill.
+			// - Separate counters: the pharmacy bills the medicines, Billing
+			//   Staff bill the tests, each on its own bill.
 			const roles = frappe.user_roles || [];
-			const has_billable_items =
-				(frm.doc.prescribed_items || []).length || (frm.doc.suggested_tests || []).length;
-			if (
-				(roles.includes("Billing Staff") || roles.includes("System Manager")) &&
-				has_billable_items
-			) {
+			const has_meds = (frm.doc.prescribed_items || []).length;
+			const has_tests = (frm.doc.suggested_tests || []).length;
+			const admin = roles.includes("System Manager");
+			let counter_type = null;
+			if (frappe.boot.metta_billing?.separate_counters) {
+				if ((admin || roles.includes("Pharmacy Staff")) && has_meds)
+					counter_type = "Pharmacy";
+				else if ((admin || roles.includes("Billing Staff")) && has_tests)
+					counter_type = "Service";
+			} else if ((admin || roles.includes("Billing Staff")) && (has_meds || has_tests)) {
+				counter_type = "any";
+			}
+			if (counter_type) {
 				frm.add_custom_button(__("Bill"), () => {
 					frappe.call({
 						method: "metta.sales.doctype.billing.billing.get_billing_items_for_consultation",
-						args: { consultation: frm.doc.name },
+						args: {
+							consultation: frm.doc.name,
+							bill_type: counter_type === "any" ? null : counter_type,
+						},
 						callback(r) {
 							if (!r.message) return;
 							const data = r.message;

@@ -7,7 +7,9 @@ from frappe.model.document import Document
 from frappe.model.naming import make_autoname
 from frappe.utils import flt, getdate
 
+from metta.metta.doctype.hospital_workflow_settings.hospital_workflow_settings import collect_consultation_fee
 from metta.metta.doctype.patient_registration.patient_registration import GENERAL_CATEGORY, calculate_age
+from metta.metta.doctype.patient_visit.visit_charges import visit_fees
 from metta.metta.utils import validate_phone_number
 
 
@@ -39,13 +41,43 @@ class PatientVisit(Document):
 				title=_("Patient Not Linked"),
 			)
 		self.update_age()
+		self.apply_visit_fees()
 		self.calculate_billing_totals()
+
+	def apply_visit_fees(self):
+		# Fees come from the masters and settings here, not from what the
+		# screen sent. Only for a new visit or when what decides the fee
+		# changes, so reopening an old visit never rewrites what was charged.
+		if self.registration_category == "IP":
+			self.consultation_type = ""
+			self.consultation_fee = 0
+			return
+
+		def changed(*fields):
+			return self.is_new() or any(self.has_value_changed(f) for f in fields)
+
+		registration_changed = changed("registration_type", "uhin_id")
+		consultation_changed = changed("consultation_type", "doctor_name")
+		if not (registration_changed or consultation_changed):
+			return
+		if self.is_new() and not collect_consultation_fee():
+			self.consultation_type = ""
+		fees = visit_fees(
+			self.uhin_id, self.registration_type, self.consultation_type, self.doctor_name, self.name
+		)
+		if registration_changed:
+			self.fee_amount = fees["fee_amount"]
+		if consultation_changed:
+			self.consultation_fee = fees["consultation_fee"]
 
 	def calculate_billing_totals(self):
 		# Re-derived from Category Price Adjustment directly (not trusted from
 		# the fetched fields) since charity_status could have changed since
 		# this doc last fetched it - same authoritative-recompute pattern
 		# Billing uses for its own charity math.
+		# Charity / staff discount applies to the whole visit charge:
+		# registration fee plus consultation fee.
+		gross = flt(self.fee_amount) + flt(self.consultation_fee)
 		adjustment_type = None
 		if self.billing_category:
 			category = frappe.db.get_value(
@@ -86,14 +118,14 @@ class PatientVisit(Document):
 			# wins over the percentage-based discount - never both at once,
 			# so the two can't be stacked into an unintended double discount.
 			# Capped at the fee itself so the visit can never net negative.
-			self.discount_amount = min(flt(self.charity_amount), flt(self.fee_amount))
+			self.discount_amount = min(flt(self.charity_amount), gross)
 		else:
 			# Always a plain non-negative magnitude - "Charity" vs "Increase" is
 			# only decided below, at Net Amount, never baked into this figure
 			# itself (a negative Discount Amount here would misread as a manual
 			# entry below on the very next save, same bug Billing's own Charity
 			# Amount had).
-			self.discount_amount = flt(self.fee_amount) * raw_percent / 100
+			self.discount_amount = gross * raw_percent / 100
 
 		# General is the only category where either field can be hand-typed
 		# (every other category's percent is fixed from Category Price
@@ -101,16 +133,16 @@ class PatientVisit(Document):
 		# check above) - so this is also the only place a save should ever
 		# backfill one from the other, same live two-way sync the client
 		# does, but authoritative here regardless of what the client sent.
-		if self.billing_category == GENERAL_CATEGORY and flt(self.fee_amount):
+		if self.billing_category == GENERAL_CATEGORY and gross:
 			if flt(self.charity_amount):
-				self.charity_percent = flt(self.charity_amount) / flt(self.fee_amount) * 100
+				self.charity_percent = flt(self.charity_amount) / gross * 100
 			elif flt(self.charity_percent):
-				self.charity_amount = flt(self.fee_amount) * flt(self.charity_percent) / 100
+				self.charity_amount = gross * flt(self.charity_percent) / 100
 
 		if adjustment_type == "Increase":
-			self.net_amount = flt(self.fee_amount) + self.discount_amount
+			self.net_amount = gross + self.discount_amount
 		else:
-			self.net_amount = flt(self.fee_amount) - self.discount_amount
+			self.net_amount = gross - self.discount_amount
 
 		# Recorded the first time a payment mode is actually picked - not
 		# reset on every subsequent edit, so it keeps showing who originally
@@ -278,9 +310,11 @@ class PatientVisit(Document):
 		# was switched to IP, auto-suggesting an OP fee that then just sits
 		# hidden instead of being cleared. IP's own admission charge is billed
 		# separately (see Billing's auto-added "IP Admission Charge" item).
-		if self.registration_category == "IP" and self.registration_type:
+		if self.registration_category == "IP" and (self.registration_type or self.consultation_type):
 			self.registration_type = ""
 			self.fee_amount = 0
+			self.consultation_type = ""
+			self.consultation_fee = 0
 
 	def validate_bed_availability(self):
 		# Only IP admissions occupy a physical bed; OP visits, Room-type
@@ -485,26 +519,6 @@ def check_bed_availability(ward, bed_no, registration=None):
 		filters["name"] = ["!=", registration]
 	existing = frappe.db.get_value("Patient Visit", filters, "name")
 	return {"occupied": bool(existing), "occupied_by": existing}
-
-
-@frappe.whitelist()
-def has_prior_visit_of_type(uhin_id, emergency):
-	# Drives the New Reg vs Revisit suggestion on Registration Type - tracked
-	# separately per General/Emergency, not as one combined visit history. A
-	# patient who has only ever come in during regular hours still counts as
-	# a first-time Emergency visit the first time they show up after 5:30 PM
-	# (Emergency New Reg), and the same in reverse - the two are genuinely
-	# separate registration histories, billed at different rates.
-	frappe.has_permission("Patient Visit", "read", throw=True)
-	if not uhin_id:
-		return False
-	emergency = frappe.utils.cint(emergency)
-	reg_types = frappe.get_all("Patient Visit", filters={"uhin_id": uhin_id}, pluck="registration_type")
-	for reg_type in reg_types:
-		is_emergency_type = bool(reg_type) and reg_type.startswith("Emergency")
-		if is_emergency_type == bool(emergency):
-			return True
-	return False
 
 
 @frappe.whitelist()

@@ -4,11 +4,12 @@
 import frappe
 from frappe.utils import flt
 
-# Below this many days-to-expiry a batch is "Expiring Soon" rather than
-# "Safe" - chosen to give staff enough lead time to use/transfer/return
-# stock before it's actually wasted. Anything already past its expiry date
-# is always "Expired" regardless of this threshold.
-EXPIRING_SOON_DAYS = 90
+from metta.stock.doctype.hmis_stock_settings.hmis_stock_settings import expiring_soon_days
+
+# Below Settings > Stock > "Expiring Soon" days a batch is "Expiring Soon"
+# rather than "Safe" (90 unless the hospital changes it), giving staff lead
+# time to use/transfer/return stock before it's wasted. Anything already
+# past its expiry date is always "Expired".
 
 STATUS_ALL = "All"
 STATUS_EXPIRED = "Expired"
@@ -74,6 +75,7 @@ def get_rows(warehouse=None, item=None, item_type=None, status=None):
 		as_dict=True,
 	)
 
+	soon = expiring_soon_days()
 	for row in rows:
 		# Some Item records have stray leading/trailing whitespace (even a
 		# literal tab character) baked into rack_location - stripped here so
@@ -83,7 +85,7 @@ def get_rows(warehouse=None, item=None, item_type=None, status=None):
 			row["status"] = STATUS_SAFE
 		elif row.days_to_expiry < 0:
 			row["status"] = STATUS_EXPIRED
-		elif row.days_to_expiry <= EXPIRING_SOON_DAYS:
+		elif row.days_to_expiry <= soon:
 			row["status"] = STATUS_EXPIRING_SOON
 		else:
 			row["status"] = STATUS_SAFE

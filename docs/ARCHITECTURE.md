@@ -113,7 +113,7 @@ metta/                      # repo root
 
 | Hook | What it does |
 |---|---|
-| `fixtures` | 22 Print Formats, Letter Head "Landour Community Hospital", 4 Number Cards, Workspace Sidebar, Desktop Icons, 13 Roles, Custom DocPerm for CHW Coordinator, 4 Notifications |
+| `fixtures` | 22 Print Formats, 4 Number Cards, Workspace Sidebar, Desktop Icons, 13 Roles, Custom DocPerm for CHW Coordinator, 4 Notifications |
 | `add_to_apps_screen` | "HMIS" tile opening `/hmis` |
 | `app_include_js` | `report_export.bundle.js`, `print_preview.bundle.js` (Desk) |
 | `website_route_rules` | `/hmis/<path>` → the Vue app |

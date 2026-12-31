@@ -8,7 +8,8 @@
  "field_order": [
   "adjustment_type",
   "charity_percent",
-  "charity_status"
+  "charity_status",
+  "staff_family"
  ],
  "fields": [
   {
@@ -31,12 +32,19 @@
    "in_standard_filter": 1,
    "label": "Charity Status",
    "options": "\nActive\nInactive"
+  },
+  {
+   "default": "0",
+   "fieldname": "staff_family",
+   "fieldtype": "Check",
+   "in_list_view": 1,
+   "label": "For Staff Family"
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-08-25 19:45:45.783720",
+ "modified": "2027-01-01 11:00:00.000000",
  "modified_by": "Administrator",
  "module": "metta",
  "name": "Category Price Adjustment",

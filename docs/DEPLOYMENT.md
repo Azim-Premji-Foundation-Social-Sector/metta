@@ -33,7 +33,9 @@ extra build step is needed.
    - HSN Master records (GST %), Unit of Measure, Item Category;
    - an Item named exactly **`IP-ADMISSION-CHARGE`** (service) for IP admission charges;
    - Item Reorder Levels with `notify_user` for reorder emails.
-4. **Clinical masters:** Department, Registration type Master (with fees), Ward Master and Room
+4. **Clinical masters:** Department, Registration type Master (fee, Kind General/Emergency, Use For
+   New/Revisit, one Default per kind), Consultation Type (only if the hospital charges a consultation
+   fee at registration; tick "Use Doctor's Fee" when each doctor charges their own), Ward Master and Room
    Master (beds), **Doctor Master** for each doctor (linked to their User, with weekly slots for
    appointments), Corporate Customer and extra Category Price Adjustments if needed.
 5. **Lab:** Lab Sample Types, Lab Test Templates (service item, sample type, parameters, ranges, TAT),
@@ -41,5 +43,15 @@ extra build step is needed.
 6. **Suppliers** with an email (for PO and return notifications).
 7. **Users and roles** (see [ROLES.md](ROLES.md)).
 8. **Theme:** `/hmis/settings` (app name, hospital name, logo, colours).
-9. **Letter head:** check "Landour Community Hospital" or replace it for another hospital.
-10. **Email account** set up so notifications and alerts are sent.
+9. **Print details:** `/hmis/settings` → Print Format (hospital name, logo, address, phone, email). Saving it writes the default Letter Head used by every print and report export.
+10. **All hospital settings** are on one screen, `/hmis/settings` (System Manager), one tab each:
+    - **Hospital & Print:** hospital name, logo, address, phone, email; which fields each printout shows.
+    - **Registration & Visits:** charge registration fee on every visit or the first visit only; also collect a
+      consultation fee; emergency hours (empty = Emergency only when picked by hand); staff dependent age;
+      who can mark a patient Admitted / Discharged.
+    - **Billing:** who makes bills (one counter, or pharmacy and services separately); bill paper and copies;
+      charge added on admission; advance-used warning %.
+    - **Lab:** child normal ranges age, pay before sample, who may verify, signature name, report footer.
+    - **Stock:** expiry email days, "expiring soon" days, who gets the expiry email.
+    - **Appearance:** app name, logo and colours.
+11. **Email account** set up so notifications and alerts are sent.

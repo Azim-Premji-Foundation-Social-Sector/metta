@@ -1,0 +1,138 @@
+{
+ "actions": [],
+ "creation": "2026-12-31 15:00:00",
+ "doctype": "DocType",
+ "document_type": "Setup",
+ "engine": "InnoDB",
+ "field_order": [
+  "counters_section",
+  "billing_counters",
+  "print_section",
+  "pharmacy_bill_paper",
+  "pharmacy_bill_copies",
+  "column_break_print",
+  "service_bill_paper",
+  "service_bill_copies",
+  "ip_section",
+  "ip_admission_charge_item",
+  "column_break_ip",
+  "advance_low_balance_percent"
+ ],
+ "fields": [
+  {
+   "fieldname": "counters_section",
+   "fieldtype": "Section Break",
+   "label": "Billing Counters"
+  },
+  {
+   "default": "One counter for everything",
+   "fieldname": "billing_counters",
+   "fieldtype": "Select",
+   "label": "Who Makes Bills",
+   "options": "One counter for everything\nPharmacy and services separately",
+   "reqd": 1
+  },
+  {
+   "fieldname": "print_section",
+   "fieldtype": "Section Break",
+   "label": "Bill Printing"
+  },
+  {
+   "default": "A4",
+   "fieldname": "pharmacy_bill_paper",
+   "fieldtype": "Select",
+   "label": "Pharmacy Bill: Paper",
+   "options": "A4\nA5\nA4 - 2 copies on 1 sheet",
+   "reqd": 1
+  },
+  {
+   "default": "Patient copy",
+   "fieldname": "pharmacy_bill_copies",
+   "fieldtype": "Select",
+   "label": "Pharmacy Bill: Copies",
+   "options": "Patient copy\nPatient + office copy",
+   "reqd": 1
+  },
+  {
+   "fieldname": "column_break_print",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "A4",
+   "fieldname": "service_bill_paper",
+   "fieldtype": "Select",
+   "label": "Service Bill: Paper",
+   "options": "A4\nA5\nA4 - 2 copies on 1 sheet",
+   "reqd": 1
+  },
+  {
+   "default": "Patient copy",
+   "fieldname": "service_bill_copies",
+   "fieldtype": "Select",
+   "label": "Service Bill: Copies",
+   "options": "Patient copy\nPatient + office copy",
+   "reqd": 1
+  },
+  {
+   "fieldname": "ip_section",
+   "fieldtype": "Section Break",
+   "label": "Admission & Advance"
+  },
+  {
+   "fieldname": "ip_admission_charge_item",
+   "fieldtype": "Link",
+   "label": "Charge Added When a Patient Is Admitted (Empty = None)",
+   "options": "Item"
+  },
+  {
+   "fieldname": "column_break_ip",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "80",
+   "fieldname": "advance_low_balance_percent",
+   "fieldtype": "Percent",
+   "label": "Warn When This Much of the Advance Is Used (%)",
+   "non_negative": 1
+  }
+ ],
+ "index_web_pages_for_search": 1,
+ "issingle": 1,
+ "links": [],
+ "modified": "2027-01-01 10:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Sales",
+ "name": "Billing Settings",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "email": 1,
+   "print": 1,
+   "read": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "read": 1,
+   "role": "Billing Staff"
+  },
+  {
+   "read": 1,
+   "role": "Pharmacy Staff"
+  },
+  {
+   "read": 1,
+   "role": "Account Staff"
+  },
+  {
+   "read": 1,
+   "role": "Management"
+  }
+ ],
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 1
+}

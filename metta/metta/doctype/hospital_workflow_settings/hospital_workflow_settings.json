@@ -5,6 +5,14 @@
  "document_type": "Setup",
  "engine": "InnoDB",
  "field_order": [
+  "visit_fees_section",
+  "registration_fee_charged",
+  "column_break_fees",
+  "collect_consultation_fee",
+  "emergency_section",
+  "emergency_hours",
+  "staff_section",
+  "dependent_child_age_limit",
   "admission_section",
   "admission_status_roles"
  ],
@@ -12,20 +20,65 @@
   {
    "fieldname": "admission_section",
    "fieldtype": "Section Break",
-   "label": "Admission Status"
+   "label": "Admission & Discharge"
   },
   {
    "description": "Only these roles can change a Patient Visit's Admission Status (Admitted ↔ Discharged). System Manager can always do this regardless of this list.",
    "fieldname": "admission_status_roles",
    "fieldtype": "Table MultiSelect",
-   "label": "Roles Allowed to Change Admission Status",
+   "label": "Who Can Mark a Patient Admitted / Discharged",
    "options": "Has Role"
+  },
+  {
+   "fieldname": "staff_section",
+   "fieldtype": "Section Break",
+   "label": "Staff Dependents"
+  },
+  {
+   "default": "21",
+   "fieldname": "dependent_child_age_limit",
+   "fieldtype": "Int",
+   "label": "Son / Daughter Counts as Staff Dependent Until Age",
+   "non_negative": 1
+  },
+  {
+   "fieldname": "visit_fees_section",
+   "fieldtype": "Section Break",
+   "label": "Fees at Registration"
+  },
+  {
+   "default": "Every visit",
+   "fieldname": "registration_fee_charged",
+   "fieldtype": "Select",
+   "label": "Charge Registration Fee On",
+   "options": "Every visit\nFirst visit only"
+  },
+  {
+   "fieldname": "column_break_fees",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "0",
+   "fieldname": "collect_consultation_fee",
+   "fieldtype": "Check",
+   "label": "Also Collect Consultation Fee at Registration"
+  },
+  {
+   "fieldname": "emergency_section",
+   "fieldtype": "Section Break",
+   "label": "Emergency Hours"
+  },
+  {
+   "fieldname": "emergency_hours",
+   "fieldtype": "Table",
+   "label": "Visits in These Hours Are Emergency",
+   "options": "Emergency Hours"
   }
  ],
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-01 12:00:00",
+ "modified": "2027-01-01 10:00:00.000000",
  "modified_by": "Administrator",
  "module": "metta",
  "name": "Hospital Workflow Settings",

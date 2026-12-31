@@ -32,7 +32,14 @@
 					v-if="!isNew"
 					type="button"
 					:class="BTN_PLAIN"
-					@click="openPrint('Billing', doc.name, 'Billing Receipt')"
+					@click="
+						openPrint(
+							'Billing',
+							doc.name,
+							billPrintFormat(doc.bill_type),
+							billPaper(doc.bill_type)
+						)
+					"
 				>
 					Print Receipt
 				</button>
@@ -143,7 +150,7 @@
 								id="b-type"
 								v-model="doc.bill_type"
 								label="Bill Type"
-								:options="OPTIONS.bill_type"
+								:options="billTypeOptions"
 								reqd
 								:readonly="ro"
 							/>
@@ -380,7 +387,9 @@
 								/>
 							</div>
 							<div v-if="flt(doc.payable_amount) > 0">
-								<label for="b-mode" class="ctl-label mb-1 block">Payment Mode</label>
+								<label for="b-mode" class="ctl-label mb-1 block"
+									>Payment Mode</label
+								>
 								<select
 									id="b-mode"
 									:value="doc.payment_mode || ''"
@@ -425,9 +434,7 @@
 								>
 									<span>
 										{{ row.payment_mode }}
-										<span
-											v-if="row.reference_no"
-											class="text-xs text-gray-500"
+										<span v-if="row.reference_no" class="text-xs text-gray-500"
 											>· {{ row.reference_no }}</span
 										>
 									</span>
@@ -483,7 +490,9 @@
 									</button>
 								</div>
 								<input
-									v-if="activeTenderMode === 'UPI' || activeTenderMode === 'Card'"
+									v-if="
+										activeTenderMode === 'UPI' || activeTenderMode === 'Card'
+									"
 									type="text"
 									v-model="tenderRef"
 									placeholder="Reference No. (optional)"
@@ -509,7 +518,9 @@
 						<QueryLink
 							v-if="
 								doc.payment_mode === 'Credit - Corporate' ||
-								(doc.payments || []).some((r) => r.payment_mode === 'Credit - Corporate')
+								(doc.payments || []).some(
+									(r) => r.payment_mode === 'Credit - Corporate'
+								)
 							"
 							id="b-corp"
 							label="Corporate Customer"
@@ -589,6 +600,10 @@ import {
 	lowAdvanceWarning,
 	ensureBillTypeIncludes,
 	billingMissing,
+	billTypesForRole,
+	billPrintFormat,
+	billPaper,
+	separateCounters,
 	calculatePaymentBreakdown,
 	remainingToCollect,
 } from "@/data/billing/rules";
@@ -647,6 +662,13 @@ const sections = computed(() => [
 	...(showService.value ? [{ id: "sec-service", label: "Service Items" }] : []),
 ]);
 const title = computed(() => (isNew.value ? "New Bill" : doc.value?.customer_name || props.name));
+// With separate counters only this user's own bill types; an old Mixed
+// bill still shows its value. With one counter, every type as before.
+const billTypeOptions = computed(() =>
+	!separateCounters() || doc.value?.bill_type === "Mixed"
+		? OPTIONS.bill_type
+		: ["", ...billTypesForRole()]
+);
 const showPharmacy = computed(() => ["Pharmacy", "Mixed"].includes(doc.value?.bill_type));
 const showService = computed(() => ["Service", "Mixed"].includes(doc.value?.bill_type));
 // A draft follows the live category; a submitted bill keeps what it stored.
@@ -759,7 +781,18 @@ async function load() {
 			doc.value = route.query.amend
 				? await amendCopy("Billing", route.query.amend)
 				: newDoc(meta.value, session.user);
-			if (!route.query.amend) await applyQuery();
+			if (!route.query.amend) {
+				// Separate counters: a counter with one bill type starts on it;
+				// the queue's link says which one (medicines -> Pharmacy, tests
+				// -> Service).
+				if (separateCounters()) {
+					const types = billTypesForRole();
+					const wanted = route.query.bill_type;
+					if (types.includes(wanted)) doc.value.bill_type = wanted;
+					else if (types.length === 1) doc.value.bill_type = types[0];
+				}
+				await applyQuery();
+			}
 		} else {
 			doc.value = await call("frappe.client.get", { doctype: "Billing", name: props.name });
 			perms.value = await getPerms("Billing", props.name);
@@ -777,6 +810,7 @@ async function applyQuery() {
 		if (q.doctor_consultation) {
 			const data = await api(`${BILLING}.get_billing_items_for_consultation`, {
 				consultation: q.doctor_consultation,
+				bill_type: doc.value.bill_type || null,
 			});
 			doc.value.doctor_consultation = q.doctor_consultation;
 			await setPatient(data.patient);
@@ -973,6 +1007,7 @@ async function offerPendingConsultations() {
 	const list =
 		(await api(`${BILLING}.get_unbilled_consultations_for_patient`, {
 			patient: doc.value.patient,
+			bill_type: doc.value.bill_type || null,
 		})) || [];
 	consultations.value = list;
 }
@@ -993,6 +1028,7 @@ async function loadConsultation(name) {
 	try {
 		const data = await api(`${BILLING}.get_billing_items_for_consultation`, {
 			consultation: name,
+			bill_type: doc.value.bill_type || null,
 		});
 		if (data) await applyConsultation(name, data);
 	} catch (err) {
@@ -1023,10 +1059,12 @@ async function applyConsultation(name, data) {
 			amount: i.amount,
 			batch_no: i.batch_no,
 		});
-	data.pharmacy_items.forEach((i) => d.pharmacy_items.push(fill(i)));
-	data.service_items.forEach((i) => d.service_items.push(fill(i)));
-	if (data.pharmacy_items.length) ensureBillTypeIncludes(d, "Pharmacy");
-	if (data.service_items.length) ensureBillTypeIncludes(d, "Service");
+	// The server already sent only this counter's items when counters are
+	// separate; ensureBillTypeIncludes skips a kind this bill can't hold.
+	if (data.pharmacy_items.length && ensureBillTypeIncludes(d, "Pharmacy"))
+		data.pharmacy_items.forEach((i) => d.pharmacy_items.push(fill(i)));
+	if (data.service_items.length && ensureBillTypeIncludes(d, "Service"))
+		data.service_items.forEach((i) => d.service_items.push(fill(i)));
 	consultations.value = [];
 	calc();
 }
@@ -1034,8 +1072,9 @@ async function applyConsultation(name, data) {
 // add_admission_charge_if_due: a flat charge once per IP admission.
 async function addAdmissionChargeIfDue() {
 	const row = await api(`${BILLING}.get_admission_charge_row`, { patient: doc.value.patient });
-	if (!row) return;
-	ensureBillTypeIncludes(doc.value, "Service");
+	// With separate counters a pharmacy bill leaves the charge to the
+	// service counter's bill.
+	if (!row || !ensureBillTypeIncludes(doc.value, "Service")) return;
 	doc.value.service_items.push(newRow(row));
 	calc();
 }

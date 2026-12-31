@@ -1,12 +1,6 @@
 import { computed, reactive, ref, watch } from "vue";
-import { api, getValue, VISIT } from "@/data/api";
-import {
-	isAfterHours,
-	istTimeNowStr,
-	todayStr,
-	flt,
-	billingTotals,
-} from "@/data/registrationRules";
+import { api, VISIT, VISIT_CHARGES } from "@/data/api";
+import { istTimeNowStr, todayStr, flt, billingTotals, visitGross } from "@/data/registrationRules";
 
 // The OP Patient Visit rules from patient_visit.js, shared by the New
 // registration screen (first visit) and the New OP visit screen (every
@@ -22,9 +16,11 @@ export function useOpVisit({ getUhin, getBillingCategory, getCompany }) {
 			date: todayStr(),
 			time: istTimeNowStr(),
 			registration_type: "",
+			consultation_type: "",
 			department_name: "",
 			doctor_name: "",
 			fee_amount: 0,
+			consultation_fee: 0,
 			default_currency: "INR",
 			charity_percent: 0,
 			adjustment_type: "",
@@ -36,36 +32,33 @@ export function useOpVisit({ getUhin, getBillingCategory, getCompany }) {
 
 	const visit = reactive(blank());
 	const categoryAdjustment = ref(null);
+	// The earlier visit where a one-time registration fee was paid, if any.
+	const registrationPaidIn = ref(null);
 
-	// suggest_registration_type: General or Emergency (after-hours cutoffs,
-	// Emergency department, never downgraded once Emergency), × New Reg or
-	// Revisit (has_prior_visit_of_type - a brand-new patient has none).
+	// suggest_registration_type: the server picks General or Emergency
+	// (emergency hours from settings, the Emergency department, never moved
+	// back once Emergency) and New or Revisit, the same rule Desk uses.
 	let suggestSeq = 0;
 	async function suggestRegistrationType() {
-		const alreadyEmergency = (visit.registration_type || "").startsWith("Emergency");
-		const isEmergency =
-			alreadyEmergency ||
-			visit.department_name === "Emergency" ||
-			isAfterHours(visit.date, visit.time);
-		const uhin = getUhin();
-		let revisit = false;
 		const seq = ++suggestSeq;
-		if (uhin) {
-			try {
-				revisit = !!(await api(`${VISIT}.has_prior_visit_of_type`, {
-					uhin_id: uhin,
-					emergency: isEmergency ? 1 : 0,
-				}));
-			} catch {
-				revisit = false;
-			}
+		let types;
+		try {
+			types = await api(`${VISIT_CHARGES}.suggest_visit_types`, {
+				uhin_id: getUhin() || null,
+				date: visit.date,
+				time: visit.time,
+				department: visit.department_name,
+				registration_type: visit.registration_type,
+				consultation_type: visit.consultation_type,
+			});
+		} catch {
+			return;
 		}
 		// Only the latest call may write - an older, slower answer must not
 		// overwrite a newer suggestion.
-		if (seq !== suggestSeq) return;
-		visit.registration_type = `${isEmergency ? "Emergency" : "General"} ${
-			revisit ? "Revisit" : "New Reg"
-		}`;
+		if (seq !== suggestSeq || !types) return;
+		if (types.registration_type) visit.registration_type = types.registration_type;
+		visit.consultation_type = types.consultation_type || "";
 	}
 	watch(() => [visit.date, visit.time], suggestRegistrationType);
 
@@ -86,19 +79,26 @@ export function useOpVisit({ getUhin, getBillingCategory, getCompany }) {
 		}
 	);
 
-	// registration_type -> fee_amount (fetch_from registration_type.fee_amount)
+	// Both fees come from the server (registration fee may be first visit
+	// only; consultation fee may be the doctor's own). Saved again on the server.
+	let feeSeq = 0;
 	watch(
-		() => visit.registration_type,
-		async (type) => {
-			if (!type) {
-				visit.fee_amount = 0;
-				return;
-			}
+		() => [visit.registration_type, visit.consultation_type, visit.doctor_name, getUhin()],
+		async () => {
+			const seq = ++feeSeq;
 			try {
-				const r = await getValue("Registration type Master", type, "fee_amount");
-				visit.fee_amount = flt(r?.fee_amount);
+				const fees = await api(`${VISIT_CHARGES}.get_visit_fees`, {
+					uhin_id: getUhin() || null,
+					registration_type: visit.registration_type || null,
+					consultation_type: visit.consultation_type || null,
+					doctor: visit.doctor_name || null,
+				});
+				if (seq !== feeSeq) return;
+				visit.fee_amount = flt(fees?.fee_amount);
+				visit.consultation_fee = flt(fees?.consultation_fee);
+				registrationPaidIn.value = fees?.registration_paid_in || null;
 			} catch {
-				visit.fee_amount = 0;
+				// The server sets both fees on save.
 			}
 		}
 	);
@@ -122,7 +122,7 @@ export function useOpVisit({ getUhin, getBillingCategory, getCompany }) {
 			visit.adjustment_type = adj?.adjustment_type || "";
 			// charity_percent change -> sync_charity_amount_from_percent (General)
 			if (category === "General")
-				visit.charity_amount = (flt(visit.fee_amount) * flt(visit.charity_percent)) / 100;
+				visit.charity_amount = (visitGross(visit) * flt(visit.charity_percent)) / 100;
 			// Company patients normally go on their employer's credit account.
 			if (getCompany() && !visit.payment_mode) visit.payment_mode = "Credit - Corporate";
 			return adj;
@@ -137,12 +137,12 @@ export function useOpVisit({ getUhin, getBillingCategory, getCompany }) {
 	function onCharityPercentInput(value) {
 		visit.charity_percent = value;
 		if (getBillingCategory() === "General")
-			visit.charity_amount = (flt(visit.fee_amount) * flt(value)) / 100;
+			visit.charity_amount = (visitGross(visit) * flt(value)) / 100;
 	}
 	function onCharityAmountInput(value) {
 		visit.charity_amount = value;
-		if (getBillingCategory() === "General" && flt(visit.fee_amount))
-			visit.charity_percent = (flt(value) / flt(visit.fee_amount)) * 100;
+		if (getBillingCategory() === "General" && visitGross(visit))
+			visit.charity_percent = (flt(value) / visitGross(visit)) * 100;
 	}
 
 	// calculate_billing_totals + update_charity_field_labels
@@ -192,11 +192,13 @@ export function useOpVisit({ getUhin, getBillingCategory, getCompany }) {
 	function reset() {
 		Object.assign(visit, blank());
 		categoryAdjustment.value = null;
+		registrationPaidIn.value = null;
 		suggestRegistrationType();
 	}
 
 	return {
 		visit,
+		registrationPaidIn,
 		totals,
 		labels,
 		missing,

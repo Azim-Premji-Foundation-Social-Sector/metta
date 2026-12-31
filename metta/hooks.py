@@ -19,6 +19,7 @@ fixtures = [
 					"Patient Registration Receipt",
 					"Discharge Bill",
 					"Billing Receipt",
+					"Bill A5",
 					"Doctor Consultation Prescription",
 					"Appointment Print",
 					"Bed Transfer Print",
@@ -42,7 +43,6 @@ fixtures = [
 			]
 		],
 	},
-	{"doctype": "Letter Head", "filters": [["name", "=", "Landour Community Hospital"]]},
 	{
 		"doctype": "Number Card",
 		"filters": [
@@ -268,6 +268,9 @@ role_home_page = {
 
 after_migrate = [
 	"metta.metta.doctype.patient_registration.patient_registration.ensure_default_billing_categories",
+	# Each site keeps its own letterhead (none ships with the app); a new
+	# hospital's site gets an empty default one to fill from Settings.
+	"metta.metta.doctype.hospital_print_settings.hospital_print_settings.ensure_default_letter_head",
 	"metta.utils.desk_home.keep_only_hmis_and_chw",
 ]
 
@@ -319,6 +322,7 @@ permission_query_conditions = {
 	"Doctor Leave": "metta.metta.doctype.doctor_leave.doctor_leave.get_permission_query_conditions",
 	"Purchase Order": "metta.purchase_order.doctype.purchase_order.purchase_order.get_permission_query_conditions",
 	"Purchase Bill": "metta.purchase_order.doctype.purchase_bill.purchase_bill.get_permission_query_conditions",
+	"Billing": "metta.sales.doctype.billing.billing.get_permission_query_conditions",
 }
 
 has_permission = {
@@ -332,7 +336,15 @@ has_permission = {
 	"Doctor Master": "metta.metta.doctype.doctor_master.doctor_master.has_permission",
 	"Purchase Order": "metta.purchase_order.doctype.purchase_order.purchase_order.has_permission",
 	"Purchase Bill": "metta.purchase_order.doctype.purchase_bill.purchase_bill.has_permission",
+	"Billing": "metta.sales.doctype.billing.billing.has_permission",
 }
+
+# Desk forms (Billing, Doctor Consultation) read the hospital's billing
+# counter and bill print settings from boot, without an extra call.
+boot_session = [
+	"metta.sales.doctype.billing_settings.billing_settings.boot_session",
+	"metta.metta.doctype.hospital_workflow_settings.hospital_workflow_settings.boot_session",
+]
 
 # Document Events
 # ---------------

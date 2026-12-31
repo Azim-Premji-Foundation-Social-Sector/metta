@@ -9,6 +9,19 @@ export default [
 		name: "PharmacyHome",
 		component: () => import("@/pages/Pharmacy/PharmacyHome.vue"),
 	},
+	// Pharmacy counter (Billing Settings > Separate counters): the pharmacist
+	// bills the doctor's medicines, keyboard first.
+	{
+		path: "/pharmacy-billing",
+		name: "PharmacyCounter",
+		component: () => import("@/pages/Pharmacy/PharmacyCounter.vue"),
+	},
+	{
+		path: "/pharmacy-billing/:name",
+		name: "PharmacyBill",
+		component: () => import("@/pages/Pharmacy/PharmacyBill.vue"),
+		props: true,
+	},
 	{
 		path: "/stock-lookup",
 		name: "StockLookup",
