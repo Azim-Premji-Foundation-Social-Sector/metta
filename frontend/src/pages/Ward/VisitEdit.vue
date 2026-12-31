@@ -405,24 +405,151 @@
 						label="Net Amount"
 						readonly
 					/>
-					<template v-if="totals.net_amount > 0">
-						<SelectField
-							id="payment_mode"
-							v-model="doc.payment_mode"
-							label="Payment Mode"
-							:options="OPTIONS.payment_mode"
-							:readonly="!canWrite"
-						/>
-						<LinkField
-							v-if="doc.payment_mode === 'Credit - Corporate'"
-							id="corporate_customer"
-							v-model="doc.corporate_customer"
-							doctype="Corporate Customer"
-							label="Corporate Customer"
-							reqd
-							:readonly="!canWrite"
-						/>
-					</template>
+					<!-- Visits saved before the Add-Tender screen existed keep the old
+					     single Payment Mode editor. -->
+					<SelectField
+						v-if="totals.net_amount > 0 && legacySinglePayment"
+						id="payment_mode"
+						v-model="doc.payment_mode"
+						label="Payment Mode"
+						:options="OPTIONS.payment_mode"
+						:readonly="!canWrite"
+					/>
+
+					<!-- Add-Tender payment entry -->
+					<div
+						v-else-if="totals.net_amount > 0"
+						class="col-span-full flex flex-col gap-3 sm:col-span-2 min-[1280px]:col-span-3"
+					>
+						<div class="rounded-md bg-brand-50 px-3 py-2.5 text-center">
+							<div
+								class="text-[11px] font-semibold uppercase tracking-wide text-brand-700/80"
+							>
+								Remaining to Collect
+							</div>
+							<div class="text-lg font-bold text-brand-700 tabular-nums">
+								{{ money(remaining) }}
+							</div>
+						</div>
+						<div class="flex items-center justify-between text-sm">
+							<span class="text-gray-600">Amount Collected Now</span>
+							<span class="font-semibold tabular-nums">{{
+								money(doc.amount_collected)
+							}}</span>
+						</div>
+
+						<div v-if="doc.payments.length" class="flex flex-col gap-1.5">
+							<div
+								v-for="(row, idx) in doc.payments"
+								:key="idx"
+								class="flex items-center justify-between rounded-md border-l-[3px] border-brand-700 bg-gray-50 px-3 py-2 text-sm"
+							>
+								<span>
+									{{ row.payment_mode }}
+									<span
+										v-if="row.reference_no"
+										class="text-xs text-gray-500"
+										>· {{ row.reference_no }}</span
+									>
+								</span>
+								<span class="flex items-center gap-3">
+									<span class="tabular-nums">{{ money(row.amount) }}</span>
+									<button
+										v-if="canWrite"
+										type="button"
+										class="text-xs font-semibold text-red-600 hover:underline"
+										@click="removeTender(idx)"
+									>
+										Remove
+									</button>
+								</span>
+							</div>
+						</div>
+
+						<div
+							v-if="canWrite && remaining > 0 && !activeTenderMode"
+							class="grid grid-cols-4 gap-1.5"
+						>
+							<button
+								v-for="mode in OPTIONS.billing_payment_mode"
+								:key="mode"
+								type="button"
+								class="rounded-md border border-gray-300 bg-white px-1 py-2 text-xs font-semibold hover:border-brand-700 hover:bg-brand-50"
+								@click="startTender(mode)"
+							>
+								{{ mode }}
+							</button>
+						</div>
+
+						<div
+							v-if="activeTenderMode"
+							class="flex flex-col gap-1.5 rounded-md border border-gray-200 p-2.5"
+						>
+							<div class="text-xs font-semibold text-gray-600">
+								{{ activeTenderMode }} amount
+							</div>
+							<div class="flex gap-1.5">
+								<input
+									type="number"
+									step="any"
+									min="0"
+									v-model.number="tenderAmount"
+									class="ctl text-right tabular-nums"
+									autofocus
+									@keyup.enter="addTender"
+								/>
+								<button
+									type="button"
+									class="h-9 shrink-0 rounded-md bg-brand-700 px-3 text-sm font-semibold text-white hover:bg-brand-800"
+									@click="addTender"
+								>
+									Add
+								</button>
+							</div>
+							<input
+								v-if="activeTenderMode === 'UPI' || activeTenderMode === 'Card'"
+								type="text"
+								v-model="tenderRef"
+								placeholder="Reference No. (optional)"
+								class="ctl text-sm"
+							/>
+							<button
+								type="button"
+								class="self-start text-xs text-gray-500 hover:underline"
+								@click="cancelTender"
+							>
+								Cancel
+							</button>
+						</div>
+
+						<div
+							v-if="remaining === 0 && !overpaid && doc.payments.length"
+							class="text-sm font-semibold text-brand-700"
+						>
+							✓ Fully collected — {{ money(doc.amount_collected) }}
+						</div>
+						<div
+							v-if="overpaid > 0"
+							class="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800"
+						>
+							⚠ {{ money(overpaid) }} extra received — a Billing Refund record will
+							be created automatically once this visit is saved, so it can be sent
+							back and verified later.
+						</div>
+					</div>
+
+					<LinkField
+						v-if="
+							doc.payment_mode === 'Credit - Corporate' ||
+							(doc.payments || []).some((r) => r.payment_mode === 'Credit - Corporate')
+						"
+						id="corporate_customer"
+						v-model="doc.corporate_customer"
+						doctype="Corporate Customer"
+						label="Corporate Customer"
+						reqd
+						:readonly="!canWrite"
+					/>
 					<TextField
 						v-if="doc.collected_by"
 						id="collected_by"
@@ -626,6 +753,10 @@ import {
 	billingTotals,
 	visitGross,
 	registrationPaidHint,
+	calculatePaymentBreakdown,
+	remainingToCollect,
+	overpaidAmount,
+	DIGITAL_PAYMENT_MODES,
 } from "@/data/registrationRules";
 import {
 	VISIT_OPTIONS,
@@ -694,6 +825,73 @@ const showCompany = computed(
 const totals = computed(() =>
 	doc.value ? billingTotals(doc.value, adj.value) : { discount_amount: 0, net_amount: 0 }
 );
+
+// Add-Tender payment entry (doc.payments) - same pattern as Billing's own
+// Add-Tender screen (BillingForm.vue).
+const activeTenderMode = ref("");
+const tenderAmount = ref(null);
+const tenderRef = ref("");
+const remaining = computed(() =>
+	doc.value
+		? remainingToCollect({ net_amount: totals.value.net_amount, payments: doc.value.payments })
+		: 0
+);
+// PatientVisit.validate_amount_collected: only UPI/Card can go over Net
+// Amount (refunded later) - Cash change is handed back on the spot.
+const overpaid = computed(() =>
+	doc.value
+		? overpaidAmount({ net_amount: totals.value.net_amount, payments: doc.value.payments })
+		: 0
+);
+// A visit saved before Payment Breakdown existed - shown as a plain
+// read-only line instead of the Add-Tender screen.
+const legacySinglePayment = computed(
+	() => !!doc.value && !(doc.value.payments || []).length && !!doc.value.payment_mode
+);
+
+function startTender(mode) {
+	if (!canWrite.value) return;
+	activeTenderMode.value = mode;
+	tenderAmount.value = remaining.value;
+	tenderRef.value = "";
+}
+
+function cancelTender() {
+	activeTenderMode.value = "";
+	tenderAmount.value = null;
+	tenderRef.value = "";
+}
+
+function addTender() {
+	const amount = flt(tenderAmount.value);
+	if (!(amount > 0)) return;
+	// Cash can never exceed what's left to collect - change is handed back
+	// on the spot. UPI/Card can genuinely go over (the money already moved);
+	// PatientVisit.validate_amount_collected is the real backstop either way.
+	if (!DIGITAL_PAYMENT_MODES.includes(activeTenderMode.value) && amount > remaining.value + 0.01)
+		return;
+	doc.value.payments.push({
+		payment_mode: activeTenderMode.value,
+		amount,
+		reference_no: tenderRef.value || null,
+	});
+	calculatePaymentBreakdown(doc.value);
+	cancelTender();
+}
+
+function removeTender(idx) {
+	if (!canWrite.value) return;
+	doc.value.payments.splice(idx, 1);
+	// calculatePaymentBreakdown only recomputes Amount Collected/Payment Mode
+	// while payments still has rows - removing the last one has to reset
+	// them itself, back to "nothing collected yet".
+	if (!doc.value.payments.length) {
+		doc.value.amount_collected = 0;
+		doc.value.payment_mode = "";
+	} else {
+		calculatePaymentBreakdown(doc.value);
+	}
+}
 const labels = computed(() =>
 	totals.value.adjustmentType === "Increase"
 		? { percent: "TDS %", amount: "TDS Amount" }
@@ -1034,11 +1232,17 @@ function onCharityAmount(v) {
 }
 
 // A hidden Payment Mode / Corporate Customer is cleared, never left to block
-// the save as a hidden mandatory field.
+// the save as a hidden mandatory field. Billing's own calculate_totals
+// equivalent: with no Payment Breakdown rows, Amount Collected Now keeps
+// following Net Amount as other fields (charity, category, ...) move it -
+// without this, re-editing an already-saved visit would leave Amount
+// Collected Now stuck at its old figure once it's no longer falsy.
 watch(
 	() => totals.value.net_amount,
-	(net) => {
-		if (ready && net <= 0 && doc.value.payment_mode) doc.value.payment_mode = "";
+	(net, previous) => {
+		if (!ready) return;
+		if (net <= 0 && doc.value.payment_mode) doc.value.payment_mode = "";
+		if (!(doc.value.payments || []).length && net !== previous) doc.value.amount_collected = net;
 	}
 );
 watch(

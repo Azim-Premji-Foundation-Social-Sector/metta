@@ -254,10 +254,29 @@ class Billing(Document):
 
 		if flt(self.amount_collected) < 0:
 			frappe.throw(_("Amount Collected Now cannot be negative."))
-		if flt(self.amount_collected) > flt(self.amount_due):
+
+		overpaid = flt(flt(self.amount_collected) - flt(self.amount_due), 2)
+		if overpaid <= 0:
+			return
+
+		# A patient can genuinely send more than what's due over UPI/Card -
+		# that money has already left their account, so it can't just be
+		# typed down to the right figure; it has to be sent back afterwards
+		# (see create_overpayment_refund, run on submit). Cash never gets
+		# this allowance - change is handed back on the spot, so a Cash-only
+		# excess is still a plain mistake to fix here, not a refund to track.
+		digital_total = flt(
+			sum(flt(row.amount) for row in self.payments if row.payment_mode in ("UPI", "Card")), 2
+		)
+		if overpaid > digital_total:
 			frappe.throw(
-				_("Amount Collected Now cannot exceed Amount Due ({0}).").format(
-					frappe.format(self.amount_due, {"fieldtype": "Currency"})
+				_(
+					"Amount Collected Now is {0} more than Amount Due ({1}). Only the UPI/Card"
+					" portion of a payment can be over-collected and refunded later - reduce the"
+					" Cash amount instead."
+				).format(
+					frappe.format(overpaid, {"fieldtype": "Currency"}),
+					frappe.format(self.amount_due, {"fieldtype": "Currency"}),
 				),
 				title=_("Invalid Amount Collected"),
 			)
@@ -436,6 +455,39 @@ class Billing(Document):
 				self.patient, f"{self.name} · {self.bill_type}", -flt(self.advance_adjusted)
 			)
 
+		self.create_overpayment_refund()
+
+	def create_overpayment_refund(self):
+		# Only once the bill is actually final, same reasoning as the advance
+		# passbook entry above - a draft can still be edited/re-saved any
+		# number of times before submit, and each of those must never leave
+		# its own stray Billing Refund behind.
+		overpaid = flt(flt(self.amount_collected) - flt(self.amount_due), 2)
+		if overpaid <= 0:
+			return
+		digital_rows = [row for row in self.payments if row.payment_mode in ("UPI", "Card")]
+		if not digital_rows:
+			# validate_amount_collected() already guarantees this can't
+			# happen through the normal UI - guards only a direct API call
+			# that skipped validate (same reasoning as the Credit - Corporate
+			# check above).
+			return
+		# Whichever row most plausibly covers the excess - the exact
+		# provenance only matters for the reference number shown, never for
+		# the amount itself.
+		row = max(digital_rows, key=lambda r: flt(r.amount))
+		frappe.get_doc(
+			{
+				"doctype": "Billing Refund",
+				"reference_doctype": "Billing",
+				"reference_name": self.name,
+				"patient_name": self.customer_name,
+				"overpaid_amount": overpaid,
+				"payment_mode": row.payment_mode,
+				"received_ref": row.reference_no,
+			}
+		).insert(ignore_permissions=True)
+
 	def on_cancel(self):
 		reverse_stock_ledger_entries("Billing", self.name)
 		# Reversed as its own new entry, not by deleting the original - same
@@ -444,6 +496,17 @@ class Billing(Document):
 		# happened, cancellation included.
 		if self.registration_category == "IP" and flt(self.advance_adjusted):
 			add_advance_tracking_entry(self.patient, f"{self.name} (Cancelled)", flt(self.advance_adjusted))
+
+		# A still-Pending refund never actually happened - the bill that
+		# justified it is void, so nothing is owed. One already marked
+		# Refunded is real money that already moved; that record stays,
+		# cancellation or not.
+		pending = frappe.db.get_value(
+			"Billing Refund",
+			{"reference_doctype": "Billing", "reference_name": self.name, "status": "Pending"},
+		)
+		if pending:
+			frappe.delete_doc("Billing Refund", pending, ignore_permissions=True)
 
 
 @frappe.whitelist()

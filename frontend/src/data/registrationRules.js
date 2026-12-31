@@ -44,7 +44,10 @@ export const OPTIONS = {
 	],
 	dependent_relationship: ["", "Husband", "Wife", "Son", "Daughter", "Father", "Mother"],
 	default_currency: ["", "INR", "USD", "AED"],
-	payment_mode: ["", "Cash", "UPI", "Card", "Credit - Corporate"],
+	payment_mode: ["", "Cash", "UPI", "Card", "Credit - Corporate", "Split"],
+	// The modes staff can actually pick when adding a payment row - "Split" is
+	// a derived label, never something picked directly.
+	billing_payment_mode: ["Cash", "UPI", "Card", "Credit - Corporate"],
 };
 
 // phone / emergency_phone_number handlers: digits only, first 10.
@@ -142,3 +145,40 @@ export function registrationPaidHint(paidIn) {
 export function visitGross({ fee_amount, consultation_fee }) {
 	return flt(fee_amount) + flt(consultation_fee);
 }
+
+// Frappe's flt(value, 2) with its default (legacy) rounding - same rounding
+// the server applies, so the preview never differs from what gets stored.
+export function round2(v) {
+	const n = flt(v);
+	const r = Math.round(+(Math.abs(n) * 100).toFixed(8)) / 100;
+	return n < 0 ? -r : r;
+}
+
+// PatientVisit.apply_payment_breakdown: Amount Collected Now = sum of
+// Payment Breakdown rows; Payment Mode becomes the one mode used, or "Split"
+// once more than one was.
+export function calculatePaymentBreakdown(doc) {
+	if (!doc.payments || !doc.payments.length) return;
+	doc.amount_collected = round2(doc.payments.reduce((sum, row) => sum + flt(row.amount), 0));
+	const modesUsed = new Set(doc.payments.map((row) => row.payment_mode));
+	doc.payment_mode = modesUsed.size === 1 ? [...modesUsed][0] : "Split";
+}
+
+// remaining_to_collect, against Net Amount - the registration fee's
+// equivalent of Billing's Amount Due.
+export function remainingToCollect(doc) {
+	const collected = (doc.payments || []).reduce((sum, row) => sum + flt(row.amount), 0);
+	return Math.max(round2(flt(doc.net_amount) - collected), 0);
+}
+
+// PatientVisit.validate_amount_collected's own overpaid = amount_collected -
+// net_amount - a Billing Refund record gets created automatically once the
+// visit is saved, see PatientVisit.create_overpayment_refund.
+export function overpaidAmount(doc) {
+	const collected = (doc.payments || []).reduce((sum, row) => sum + flt(row.amount), 0);
+	return Math.max(round2(collected - flt(doc.net_amount)), 0);
+}
+
+// Cash change is handed back on the spot, so only UPI/Card can ever be
+// over-collected and tracked for a later refund.
+export const DIGITAL_PAYMENT_MODES = ["UPI", "Card"];

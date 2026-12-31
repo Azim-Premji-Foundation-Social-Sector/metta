@@ -356,28 +356,82 @@ def get_ip_adjusted(from_date, to_date):
 
 def get_credit_bills(from_date, to_date):
 	frappe.has_permission("Billing", "read", throw=True)
-	rows = frappe.db.sql(
+	params = {
+		"unassigned": _("IP Credits"),
+		"from_date": f"{from_date} 00:00:00",
+		"to_date": f"{to_date} 23:59:59",
+	}
+	bill_rows = frappe.db.sql(
 		"""
 		SELECT COALESCE(cc.customer_name, %(unassigned)s) AS label, b.registration_category AS registration_category,
-			b.amount_collected AS amount, 'Billing' AS doctype, b.name AS docname, b.customer_name AS detail
+			credit.amount AS amount, 'Billing' AS doctype, b.name AS docname, b.customer_name AS detail
 		FROM `tabBilling` b
 		LEFT JOIN `tabCorporate Customer` cc ON cc.name = b.corporate_customer
+		-- Only the Credit - Corporate leg - a bill split Cash+Credit only
+		-- counts its credit leg here, same reasoning Collection Report's own
+		-- payment_breakdown already applies; a bill with no Payment Breakdown
+		-- rows at all (every bill before that feature existed) falls back to
+		-- its whole amount_collected, exactly as this report always worked.
+		INNER JOIN (
+			SELECT bp.parent AS bill, SUM(bp.amount) AS amount
+			FROM `tabBilling Payment` bp
+			WHERE bp.payment_mode = 'Credit - Corporate'
+			GROUP BY bp.parent
+
+			UNION ALL
+
+			SELECT b2.name AS bill, b2.amount_collected AS amount
+			FROM `tabBilling` b2
+			WHERE b2.payment_mode = 'Credit - Corporate'
+				AND NOT EXISTS (SELECT 1 FROM `tabBilling Payment` bp2 WHERE bp2.parent = b2.name)
+		) credit ON credit.bill = b.name
 		-- amount_collected, not payable_amount - an IP corporate bill partly
 		-- covered by the patient's advance would otherwise show that advance
 		-- portion here AND under IP Adjusted, counting the same money twice.
 		-- Same figure Collection Report's own Credit Bills column sums.
-		WHERE b.docstatus = 1 AND b.payment_mode = 'Credit - Corporate' AND b.amount_collected > 0
+		WHERE b.docstatus = 1 AND credit.amount > 0
 			AND b.sale_datetime BETWEEN %(from_date)s AND %(to_date)s
 		""",
-		{
-			"unassigned": _("IP Credits"),
-			"from_date": f"{from_date} 00:00:00",
-			"to_date": f"{to_date} 23:59:59",
-		},
+		params,
 		as_dict=True,
 	)
+
+	# The OP registration fee's own Credit - Corporate leg - same reasoning
+	# as Collection Report's own registration_fees section: it's a Patient
+	# Visit transaction, not a Billing row at all.
+	visit_rows = frappe.db.sql(
+		"""
+		SELECT COALESCE(cc.customer_name, %(unassigned)s) AS label, v.registration_category AS registration_category,
+			credit.amount AS amount, 'Patient Visit' AS doctype, v.name AS docname, v.patient_name AS detail
+		FROM `tabPatient Visit` v
+		LEFT JOIN `tabCorporate Customer` cc ON cc.name = v.corporate_customer
+		INNER JOIN (
+			SELECT vp.parent AS visit, SUM(vp.amount) AS amount
+			FROM `tabBilling Payment` vp
+			WHERE vp.parenttype = 'Patient Visit' AND vp.payment_mode = 'Credit - Corporate'
+			GROUP BY vp.parent
+
+			UNION ALL
+
+			SELECT v2.name AS visit, v2.amount_collected AS amount
+			FROM `tabPatient Visit` v2
+			WHERE v2.payment_mode = 'Credit - Corporate'
+				AND NOT EXISTS (
+					SELECT 1 FROM `tabBilling Payment` vp2
+					WHERE vp2.parent = v2.name AND vp2.parenttype = 'Patient Visit'
+				)
+		) credit ON credit.visit = v.name
+		WHERE v.registration_category = 'OP' AND credit.amount > 0
+			AND v.date BETWEEN %(from_date)s AND %(to_date)s
+		""",
+		params,
+		as_dict=True,
+	)
+
+	rows = bill_rows + visit_rows
 	# "BILLS - IP CREDITS" / "BILLS - GURUNANAK CENTARY SCHOOL" in the
-	# reference report.
+	# reference report - a registration fee's credit leg rolls into the same
+	# per-company label as its Billing counterpart, not a separate section.
 	for r in rows:
 		r["label"] = f"BILLS - {r['label']}"
 	return _op_ip_rows(rows, "label")

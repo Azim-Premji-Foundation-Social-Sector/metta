@@ -11,6 +11,7 @@
   "column_break_lst1",
   "tube_colour",
   "volume",
+  "sample_id_format",
   "is_active"
  ],
  "fields": [
@@ -42,6 +43,12 @@
    "fieldname": "volume",
    "fieldtype": "Data",
    "label": "Volume"
+  },
+  {
+   "description": "How the Sample ID is generated for this type. Use .YYYY. for year, .MM. for month, .#####. for the running number (counts independently per type) - e.g. BLD-.YYYY.-.#####. Leave blank to use the default LS-.YYYY.-.##### series.",
+   "fieldname": "sample_id_format",
+   "fieldtype": "Data",
+   "label": "Sample ID Format"
   },
   {
    "default": "1",

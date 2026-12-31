@@ -452,7 +452,10 @@
 								</div>
 							</div>
 
-							<div v-if="!ro && remaining > 0" class="grid grid-cols-4 gap-1.5">
+							<div
+								v-if="!ro && remaining > 0 && !activeTenderMode"
+								class="grid grid-cols-4 gap-1.5"
+							>
 								<button
 									v-for="mode in OPTIONS.billing_payment_mode"
 									:key="mode"
@@ -508,10 +511,18 @@
 							</div>
 
 							<div
-								v-if="remaining === 0 && doc.payments.length"
+								v-if="remaining === 0 && !overpaid && doc.payments.length"
 								class="text-sm font-semibold text-brand-700"
 							>
 								✓ Fully collected — {{ money(doc.amount_collected) }}
+							</div>
+							<div
+								v-if="overpaid > 0"
+								class="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800"
+							>
+								⚠ {{ money(overpaid) }} extra received — a Billing Refund record will
+								be created automatically once this bill is submitted, so it can be
+								sent back and verified later.
 							</div>
 						</template>
 
@@ -606,6 +617,8 @@ import {
 	separateCounters,
 	calculatePaymentBreakdown,
 	remainingToCollect,
+	overpaidAmount,
+	DIGITAL_PAYMENT_MODES,
 } from "@/data/billing/rules";
 import {
 	getPerms,
@@ -685,6 +698,9 @@ const canAutoApply = computed(
 );
 const missing = computed(() => (doc.value ? billingMissing(doc.value) : []));
 const remaining = computed(() => (doc.value ? remainingToCollect(doc.value) : 0));
+// Billing.validate_amount_collected: only UPI/Card can go over Amount Due
+// (refunded later) - Cash change is handed back on the spot.
+const overpaid = computed(() => (doc.value ? overpaidAmount(doc.value) : 0));
 // An old bill saved before Payment Breakdown existed - shown as a plain
 // read-only line instead of the Add-Tender screen.
 const legacySinglePayment = computed(
@@ -706,7 +722,11 @@ function cancelTender() {
 
 function addTender() {
 	const amount = flt(tenderAmount.value);
-	if (!(amount > 0) || amount > remaining.value + 0.01) return;
+	if (!(amount > 0)) return;
+	// Cash can never exceed what's left to collect - change is handed back
+	// on the spot. UPI/Card can genuinely go over (the money already moved);
+	// Billing.validate_amount_collected is the real backstop either way.
+	if (!DIGITAL_PAYMENT_MODES.includes(activeTenderMode.value) && amount > remaining.value + 0.01) return;
 	doc.value.payments.push({
 		payment_mode: activeTenderMode.value,
 		amount,

@@ -61,7 +61,7 @@
 						? 'border-brand-600 bg-brand-50 ring-1 ring-brand-600'
 						: 'border-gray-200 hover:border-brand-300'
 				"
-				@click="pick(t.key)"
+				@click="pick(t)"
 			>
 				<span
 					class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
@@ -80,6 +80,7 @@
 					}}</span>
 				</span>
 				<span
+					v-if="!t.isPage || t.count != null"
 					class="shrink-0 rounded-full px-2.5 py-0.5 text-[12.5px] font-bold tabular-nums"
 					:class="
 						selected === t.key
@@ -88,6 +89,7 @@
 					"
 					>{{ t.count == null ? "…" : t.count.toLocaleString("en-IN") }}</span
 				>
+				<LucideIcon v-else name="arrow-right" class="h-4 w-4 shrink-0 text-gray-400" />
 			</button>
 		</div>
 
@@ -115,7 +117,7 @@ import AppLayout from "@/components/AppLayout.vue";
 import BillingQueue from "@/components/BillingQueue.vue";
 import DataList from "@/components/DataList.vue";
 import LucideIcon from "@/components/LucideIcon.vue";
-import { SECTIONS, DESK_ONLY, itemLabel, itemIcon } from "@/data/sections";
+import { SECTIONS, DESK_ONLY, itemLabel, itemIcon, itemTarget } from "@/data/sections";
 import { CUSTOM, formMenu, formInfo, loadFormMenu, createRoute, viewRoute } from "@/data/formMenu";
 
 const props = defineProps({ section: { type: String, required: true } });
@@ -220,6 +222,21 @@ const groups = computed(() => {
 			createHref: canCreate && deskOnly ? `/desk/${slug(i.doctype)}/new` : null,
 		};
 	};
+	// A "page" item (a Vue screen or Desk page with no doctype of its own,
+	// e.g. Pending Refunds) opens directly on click, rather than picking a
+	// list to show below - its badge (when it has a countMethod) comes from
+	// loadNumbers() below instead of get_masters_overview.
+	const pageCard = (g) => (i) => ({
+		key: `page:${i.page}`,
+		label: itemLabel(i),
+		icon: itemIcon(i),
+		group: g.label,
+		tone: g.tone,
+		count: info[`page:${i.page}`]?.count ?? null,
+		isPage: true,
+		target: itemTarget(i),
+	});
+	const pages = items.filter((i) => i.kind === "page");
 	// Each form into its work group (in WORK order); anything else is a record.
 	const placed = new Set(WORK.flatMap((w) => w.doctypes));
 	return [
@@ -227,7 +244,13 @@ const groups = computed(() => {
 			...w,
 			tasks: forms.filter((i) => w.doctypes.includes(i.doctype)).map(card(w)),
 		})),
-		{ ...RECORDS, tasks: forms.filter((i) => !placed.has(i.doctype)).map(card(RECORDS)) },
+		{
+			...RECORDS,
+			tasks: [
+				...forms.filter((i) => !placed.has(i.doctype)).map(card(RECORDS)),
+				...pages.map(pageCard(RECORDS)),
+			],
+		},
 	].filter((g) => g.tasks.length);
 });
 
@@ -262,12 +285,21 @@ const cards = computed(() =>
 const DEFAULT_CARD = { billing: "Billing" };
 const selected = computed(() => {
 	const key = route.query.list || DEFAULT_CARD[props.section];
-	return cards.value.some((t) => t.key === key) ? key : null;
+	// A "page" card never becomes the picked list below - it navigates away
+	// on click instead (see pick()).
+	return cards.value.some((t) => t.key === key && !t.isPage) ? key : null;
 });
 const current = computed(() => cards.value.find((t) => t.key === selected.value) || null);
 
-function pick(key) {
-	router.replace({ query: { ...route.query, list: key } });
+function pick(card) {
+	// A "page" card (Pending Refunds, ...) opens its own screen directly -
+	// there's no list of it to show below, unlike a form's doctype card.
+	if (card.isPage) {
+		if (card.target.to) router.push(card.target.to);
+		else if (card.target.href) window.location.href = card.target.href;
+		return;
+	}
+	router.replace({ query: { ...route.query, list: card.key } });
 }
 function pickGroup(label) {
 	router.replace({ query: { ...route.query, group: label, list: undefined } });
@@ -281,15 +313,31 @@ const sectionForms = computed(() => [
 
 async function loadNumbers() {
 	const forms = sectionForms.value;
-	if (!forms.length) return;
-	try {
-		Object.assign(
-			info,
-			(await call("metta.api.get_masters_overview", { doctypes: forms })) || {}
-		);
-	} catch {
-		// counts are a help only - the rows still open the lists
+	if (forms.length) {
+		try {
+			Object.assign(
+				info,
+				(await call("metta.api.get_masters_overview", { doctypes: forms })) || {}
+			);
+		} catch {
+			// counts are a help only - the rows still open the lists
+		}
 	}
+
+	// A "page" item's own badge, one call per item that asked for one -
+	// there's no shared overview endpoint for these like get_masters_overview.
+	const pagesWithCount = (section.value?.items || []).filter(
+		(i) => i.kind === "page" && i.countMethod
+	);
+	await Promise.all(
+		pagesWithCount.map(async (i) => {
+			try {
+				info[`page:${i.page}`] = { count: (await call(i.countMethod)) ?? 0 };
+			} catch {
+				// counts are a help only - the tile still opens the page
+			}
+		})
+	);
 }
 
 onMounted(() => {

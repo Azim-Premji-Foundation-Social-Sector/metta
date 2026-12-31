@@ -306,7 +306,7 @@
    "read_only_depends_on": "eval:doc.payments && doc.payments.length"
   },
   {
-   "depends_on": "eval:doc.payment_mode==\"Credit - Corporate\" || doc.payment_mode==\"Split\"",
+   "depends_on": "eval:doc.payment_mode==\"Credit - Corporate\" || (doc.payments||[]).some(r => r.payment_mode==\"Credit - Corporate\")",
    "fetch_from": "patient.company_name",
    "fieldname": "corporate_customer",
    "fieldtype": "Link",

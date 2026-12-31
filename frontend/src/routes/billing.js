@@ -45,4 +45,9 @@ export default [
 		component: () => import("@/pages/Billing/SalesReturnForm.vue"),
 		props: true,
 	},
+	{
+		path: "/billing-refunds",
+		name: "BillingRefundQueue",
+		component: () => import("@/pages/Billing/RefundQueue.vue"),
+	},
 ];

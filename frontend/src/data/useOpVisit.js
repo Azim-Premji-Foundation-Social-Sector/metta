@@ -1,6 +1,16 @@
 import { computed, reactive, ref, watch } from "vue";
 import { api, VISIT, VISIT_CHARGES } from "@/data/api";
-import { istTimeNowStr, todayStr, flt, billingTotals, visitGross } from "@/data/registrationRules";
+import {
+	istTimeNowStr,
+	todayStr,
+	flt,
+	billingTotals,
+	visitGross,
+	calculatePaymentBreakdown,
+	remainingToCollect,
+	overpaidAmount,
+	DIGITAL_PAYMENT_MODES,
+} from "@/data/registrationRules";
 
 // The OP Patient Visit rules from patient_visit.js, shared by the New
 // registration screen (first visit) and the New OP visit screen (every
@@ -25,6 +35,8 @@ export function useOpVisit({ getUhin, getBillingCategory, getCompany }) {
 			charity_percent: 0,
 			adjustment_type: "",
 			charity_amount: 0,
+			amount_collected: 0,
+			payments: [],
 			payment_mode: "",
 			corporate_customer: "",
 		};
@@ -34,6 +46,12 @@ export function useOpVisit({ getUhin, getBillingCategory, getCompany }) {
 	const categoryAdjustment = ref(null);
 	// The earlier visit where a one-time registration fee was paid, if any.
 	const registrationPaidIn = ref(null);
+
+	// Add-Tender payment entry (visit.payments) - same pattern as Billing's
+	// own Add-Tender screen (BillingForm.vue) and VisitEdit.vue.
+	const activeTenderMode = ref("");
+	const tenderAmount = ref(null);
+	const tenderRef = ref("");
 
 	// suggest_registration_type: the server picks General or Emergency
 	// (emergency hours from settings, the Emergency department, never moved
@@ -154,11 +172,16 @@ export function useOpVisit({ getUhin, getBillingCategory, getCompany }) {
 	);
 
 	// A hidden Payment Mode / Corporate Customer is cleared, never left to
-	// block the save as a hidden mandatory field.
+	// block the save as a hidden mandatory field. Billing's own calculate_totals
+	// equivalent: with no Payment Breakdown rows, Amount Collected Now keeps
+	// following Net Amount as other fields (charity, category, ...) move it -
+	// without this, re-editing an already-saved visit would leave Amount
+	// Collected Now stuck at its old figure once it's no longer falsy.
 	watch(
 		() => totals.value.net_amount,
-		(net) => {
+		(net, previous) => {
 			if (net <= 0 && visit.payment_mode) visit.payment_mode = "";
+			if (!(visit.payments || []).length && net !== previous) visit.amount_collected = net;
 		}
 	);
 	watch(
@@ -173,10 +196,67 @@ export function useOpVisit({ getUhin, getBillingCategory, getCompany }) {
 		}
 	);
 
+	// remaining_to_collect / overpaid, against the live Net Amount preview.
+	const remaining = computed(() =>
+		remainingToCollect({ net_amount: totals.value.net_amount, payments: visit.payments })
+	);
+	// PatientVisit.validate_amount_collected: only UPI/Card can go over Net
+	// Amount (refunded later) - Cash change is handed back on the spot.
+	const overpaid = computed(() =>
+		overpaidAmount({ net_amount: totals.value.net_amount, payments: visit.payments })
+	);
+	// Always false for a brand-new visit (nothing to be "legacy" about yet) -
+	// kept for parity with VisitEdit.vue's same-named flag.
+	const legacySinglePayment = computed(
+		() => !(visit.payments || []).length && !!visit.payment_mode
+	);
+
+	function startTender(mode) {
+		activeTenderMode.value = mode;
+		tenderAmount.value = remaining.value;
+		tenderRef.value = "";
+	}
+
+	function cancelTender() {
+		activeTenderMode.value = "";
+		tenderAmount.value = null;
+		tenderRef.value = "";
+	}
+
+	function addTender() {
+		const amount = flt(tenderAmount.value);
+		if (!(amount > 0)) return;
+		// Cash can never exceed what's left to collect - change is handed back
+		// on the spot. UPI/Card can genuinely go over (the money already
+		// moved); PatientVisit.validate_amount_collected is the real backstop.
+		if (!DIGITAL_PAYMENT_MODES.includes(activeTenderMode.value) && amount > remaining.value + 0.01)
+			return;
+		visit.payments.push({
+			payment_mode: activeTenderMode.value,
+			amount,
+			reference_no: tenderRef.value || null,
+		});
+		calculatePaymentBreakdown(visit);
+		cancelTender();
+	}
+
+	function removeTender(idx) {
+		visit.payments.splice(idx, 1);
+		if (!visit.payments.length) {
+			visit.amount_collected = 0;
+			visit.payment_mode = "";
+		} else {
+			calculatePaymentBreakdown(visit);
+		}
+	}
+
 	// mandatory_depends_on
 	const missing = computed(() =>
-		visit.payment_mode === "Credit - Corporate" && !visit.corporate_customer
-			? ["Corporate Customer"]
+		visit.payment_mode === "Credit - Corporate" ||
+		(visit.payments || []).some((r) => r.payment_mode === "Credit - Corporate")
+			? !visit.corporate_customer
+				? ["Corporate Customer"]
+				: []
 			: []
 	);
 
@@ -208,5 +288,15 @@ export function useOpVisit({ getUhin, getBillingCategory, getCompany }) {
 		onCharityAmountInput,
 		payload,
 		reset,
+		remaining,
+		overpaid,
+		legacySinglePayment,
+		activeTenderMode,
+		tenderAmount,
+		tenderRef,
+		startTender,
+		cancelTender,
+		addTender,
+		removeTender,
 	};
 }

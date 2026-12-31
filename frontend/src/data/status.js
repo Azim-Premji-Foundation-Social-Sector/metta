@@ -5,6 +5,7 @@ export const GOOD = [
 	"Normal",
 	"Reported",
 	"Paid",
+	"Refunded",
 	"Active",
 	"Checked-in",
 	"Approved",

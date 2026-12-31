@@ -43,6 +43,8 @@ class PatientVisit(Document):
 		self.update_age()
 		self.apply_visit_fees()
 		self.calculate_billing_totals()
+		self.apply_payment_breakdown()
+		self.validate_amount_collected()
 
 	def apply_visit_fees(self):
 		# Fees come from the masters and settings here, not from what the
@@ -147,8 +149,129 @@ class PatientVisit(Document):
 		# Recorded the first time a payment mode is actually picked - not
 		# reset on every subsequent edit, so it keeps showing who originally
 		# collected the fee even if someone else corrects a typo later.
-		if self.payment_mode and not self.collected_by:
+		if (self.payment_mode or self.payments) and not self.collected_by:
 			self.collected_by = frappe.session.user
+
+	def apply_payment_breakdown(self):
+		# Mirrors Billing.apply_payment_breakdown - Payment Breakdown (the
+		# Add-Tender screen) is optional - leaving it empty keeps the old
+		# single Payment Mode + Amount Collected Now behaviour exactly as it
+		# was, for every visit saved before this existed.
+		if not self.payments:
+			return
+
+		for row in self.payments:
+			if flt(row.amount) <= 0:
+				frappe.throw(
+					_("Row {0}: Payment amount must be greater than 0.").format(row.idx),
+					title=_("Invalid Payment Row"),
+				)
+
+		self.amount_collected = flt(sum(flt(row.amount) for row in self.payments), 2)
+
+		modes_used = {row.payment_mode for row in self.payments}
+		self.payment_mode = modes_used.pop() if len(modes_used) == 1 else "Split"
+
+	def validate_amount_collected(self):
+		# Mirrors Billing.validate_amount_collected, using Net Amount as the
+		# registration fee's equivalent of Amount Due - defaults to fully
+		# collected (today's normal case) unless Payment Breakdown says
+		# otherwise.
+		if not self.amount_collected:
+			self.amount_collected = self.net_amount
+			return
+
+		if flt(self.amount_collected) < 0:
+			frappe.throw(_("Amount Collected Now cannot be negative."))
+
+		overpaid = flt(flt(self.amount_collected) - flt(self.net_amount), 2)
+		if overpaid <= 0:
+			return
+
+		# Same allowance as Billing: a patient can genuinely send more than
+		# due over UPI/Card (already left their account, refunded later) -
+		# Cash change is handed back on the spot, so a Cash-only excess is
+		# still a plain mistake to fix here, not a refund to track.
+		digital_total = flt(
+			sum(flt(row.amount) for row in self.payments if row.payment_mode in ("UPI", "Card")), 2
+		)
+		if overpaid > digital_total:
+			frappe.throw(
+				_(
+					"Amount Collected Now is {0} more than Net Amount ({1}). Only the UPI/Card"
+					" portion of a payment can be over-collected and refunded later - reduce the"
+					" Cash amount instead."
+				).format(
+					frappe.format(overpaid, {"fieldtype": "Currency"}),
+					frappe.format(self.net_amount, {"fieldtype": "Currency"}),
+				),
+				title=_("Invalid Amount Collected"),
+			)
+
+	def create_overpayment_refund(self):
+		# Patient Visit has no submit step (unlike Billing), so this runs on
+		# every save instead of once on submit - kept in sync with the
+		# visit's current payments rather than fired-and-forgotten: a still-
+		# Pending refund is updated or removed if payments change later.
+		overpaid = flt(flt(self.amount_collected) - flt(self.net_amount), 2)
+		existing = frappe.db.get_value(
+			"Billing Refund",
+			{"reference_doctype": "Patient Visit", "reference_name": self.name, "status": "Pending"},
+			["name", "overpaid_amount"],
+			as_dict=True,
+		)
+
+		# Money already sent back (Refunded) is a closed chapter - never
+		# touched here - but it doesn't block a *new* overpayment from later
+		# needing its own refund: only the portion of today's overpaid figure
+		# not already covered by a past refund is still owed, which may be
+		# more than zero even after an earlier refund on this same visit.
+		already_refunded = flt(
+			frappe.db.sql(
+				"""
+				SELECT COALESCE(SUM(overpaid_amount), 0) FROM `tabBilling Refund`
+				WHERE reference_doctype = 'Patient Visit' AND reference_name = %s AND status = 'Refunded'
+				""",
+				self.name,
+			)[0][0]
+		)
+		still_owed = flt(overpaid - already_refunded, 2)
+
+		if still_owed <= 0:
+			if existing:
+				frappe.delete_doc("Billing Refund", existing.name, ignore_permissions=True)
+			return
+
+		digital_rows = [row for row in self.payments if row.payment_mode in ("UPI", "Card")]
+		if not digital_rows:
+			# validate_amount_collected() already guarantees this can't
+			# happen through the normal UI - guards only a direct API call
+			# that skipped validate.
+			return
+		row = max(digital_rows, key=lambda r: flt(r.amount))
+
+		if existing:
+			refund = frappe.get_doc("Billing Refund", existing.name)
+			refund.overpaid_amount = still_owed
+			refund.payment_mode = row.payment_mode
+			refund.received_ref = row.reference_no
+			refund.save(ignore_permissions=True)
+			return
+
+		frappe.get_doc(
+			{
+				"doctype": "Billing Refund",
+				"reference_doctype": "Patient Visit",
+				"reference_name": self.name,
+				"patient_name": self.patient_name,
+				"overpaid_amount": still_owed,
+				"payment_mode": row.payment_mode,
+				"received_ref": row.reference_no,
+			}
+		).insert(ignore_permissions=True)
+
+	def on_update(self):
+		self.create_overpayment_refund()
 
 	def validate_registration_category(self):
 		# The client hides "IP" from the dropdown and locks the field after

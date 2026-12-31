@@ -109,7 +109,7 @@ class IntegrationTestBilling(IntegrationTestCase):
 	def test_amount_collected_cannot_exceed_amount_due(self):
 		bill = make_service_bill([(self.consultation, 1, 250)], amount_collected=300)
 
-		with self.assertRaisesRegex(frappe.ValidationError, "cannot exceed Amount Due"):
+		with self.assertRaisesRegex(frappe.ValidationError, "more than Amount Due"):
 			bill.insert()
 
 	def test_bill_without_items_is_rejected(self):
@@ -139,13 +139,81 @@ class IntegrationTestBilling(IntegrationTestCase):
 		self.assertEqual(bill.amount_collected, 500)
 		self.assertEqual(bill.payment_mode, "Split")
 
-	def test_split_payment_cannot_exceed_amount_due(self):
+	def test_cash_only_overpayment_is_blocked(self):
+		# Cash change is handed back on the spot - a Cash-only excess is
+		# never allowed through, unlike UPI/Card (see the tests below).
+		bill = make_service_bill([(self.consultation, 1, 500)], payment_mode=None)
+		bill.append("payments", {"payment_mode": "Cash", "amount": 600})
+
+		with self.assertRaisesRegex(frappe.ValidationError, "more than Amount Due"):
+			bill.insert()
+
+	def test_mixed_overpayment_blocked_when_digital_portion_is_insufficient(self):
+		# Collected 600 against a 500 due (100 over) - but only 50 of that
+		# came in via UPI, so 50 of the 100 excess is unaccounted-for Cash.
+		bill = make_service_bill([(self.consultation, 1, 500)], payment_mode=None)
+		bill.append("payments", {"payment_mode": "Cash", "amount": 550})
+		bill.append("payments", {"payment_mode": "UPI", "amount": 50})
+
+		with self.assertRaisesRegex(frappe.ValidationError, "more than Amount Due"):
+			bill.insert()
+
+	def test_upi_overpayment_is_allowed_and_refunded_on_submit(self):
+		bill = make_service_bill([(self.consultation, 1, 500)], payment_mode=None)
+		bill.append(
+			"payments", {"payment_mode": "UPI", "amount": 600, "reference_no": "UPI/44213987"}
+		)
+		bill.insert()
+		self.assertEqual(bill.amount_collected, 600)
+
+		self.assertFalse(frappe.db.exists("Billing Refund", {"reference_doctype": "Billing", "reference_name": bill.name}))
+		bill.submit()
+
+		refund = frappe.get_doc("Billing Refund", {"reference_doctype": "Billing", "reference_name": bill.name})
+		self.assertEqual(refund.overpaid_amount, 100)
+		self.assertEqual(refund.payment_mode, "UPI")
+		self.assertEqual(refund.received_ref, "UPI/44213987")
+		self.assertEqual(refund.status, "Pending")
+
+	def test_mixed_cash_and_digital_overpayment_is_allowed_when_digital_covers_it(self):
 		bill = make_service_bill([(self.consultation, 1, 500)], payment_mode=None)
 		bill.append("payments", {"payment_mode": "Cash", "amount": 300})
 		bill.append("payments", {"payment_mode": "UPI", "amount": 300})
+		bill.insert()
+		bill.submit()
 
-		with self.assertRaisesRegex(frappe.ValidationError, "cannot exceed Amount Due"):
-			bill.insert()
+		refund = frappe.get_doc("Billing Refund", {"reference_doctype": "Billing", "reference_name": bill.name})
+		self.assertEqual(refund.overpaid_amount, 100)
+		self.assertEqual(refund.payment_mode, "UPI")
+
+	def test_refunded_status_requires_reference_no(self):
+		bill = make_service_bill([(self.consultation, 1, 500)], payment_mode=None)
+		bill.append("payments", {"payment_mode": "Card", "amount": 550})
+		bill.insert()
+		bill.submit()
+
+		refund = frappe.get_doc("Billing Refund", {"reference_doctype": "Billing", "reference_name": bill.name})
+		refund.status = "Refunded"
+		with self.assertRaisesRegex(frappe.ValidationError, "Refund Reference No. is mandatory"):
+			refund.save()
+
+		refund.reload()
+		refund.status = "Refunded"
+		refund.refund_reference_no = "CARDRET/5521"
+		refund.save()
+		self.assertEqual(refund.status, "Refunded")
+		self.assertEqual(refund.refunded_by, frappe.session.user)
+		self.assertTrue(refund.refund_date)
+
+	def test_pending_refund_is_removed_when_bill_is_cancelled(self):
+		bill = make_service_bill([(self.consultation, 1, 500)], payment_mode=None)
+		bill.append("payments", {"payment_mode": "UPI", "amount": 600})
+		bill.insert()
+		bill.submit()
+		self.assertTrue(frappe.db.exists("Billing Refund", {"reference_doctype": "Billing", "reference_name": bill.name}))
+
+		bill.cancel()
+		self.assertFalse(frappe.db.exists("Billing Refund", {"reference_doctype": "Billing", "reference_name": bill.name}))
 
 	def test_single_mode_payment_breakdown_keeps_that_mode(self):
 		bill = make_service_bill([(self.consultation, 1, 250)], payment_mode=None)

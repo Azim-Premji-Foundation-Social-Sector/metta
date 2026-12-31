@@ -472,7 +472,13 @@ def collect_samples(tests: str | list):
 			key = (doc.patient_visit, sample_type)
 			if key not in samples:
 				samples[key] = frappe.get_doc(
-					{"doctype": "Lab Sample", "patient_visit": doc.patient_visit, "sample_type": sample_type}
+					{
+						"doctype": "Lab Sample",
+						"patient_visit": doc.patient_visit,
+						"sample_type": sample_type,
+						"collected_by": frappe.session.user,
+						"collected_on": now_datetime(),
+					}
 				).insert()
 			doc.lab_sample = samples[key].name
 		doc.status = "Sample Collected"

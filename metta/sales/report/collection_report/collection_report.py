@@ -130,10 +130,7 @@ def get_data(filters):
 			-- Patient Visit's own net_amount is already the real amount owed
 			-- (fee_amount adjusted for Charity or Increase, whichever applies) -
 			-- same role Billing's payable_amount plays above.
-			SUM(net_amount) AS payable_amt,
-			SUM(CASE WHEN payment_mode = 'Card' THEN net_amount ELSE 0 END) AS card,
-			SUM(CASE WHEN payment_mode = 'UPI' THEN net_amount ELSE 0 END) AS gpay,
-			SUM(CASE WHEN payment_mode = 'Credit - Corporate' THEN net_amount ELSE 0 END) AS credit_bills
+			SUM(net_amount) AS payable_amt
 		FROM `tabPatient Visit`
 		WHERE registration_category = 'OP' AND net_amount > 0 {reg_conditions}
 		GROUP BY collected_by
@@ -141,6 +138,46 @@ def get_data(filters):
 		reg_values,
 		as_dict=True,
 	)
+
+	# Card/UPI/Credit Bills for the registration fee, read the same way as
+	# Billing's own payment_breakdown above: from each visit's Payment
+	# Breakdown (Billing Payment child rows, reused from Billing) when it has
+	# one, falling back to its single Payment Mode/Amount Collected Now for a
+	# visit made before this existed.
+	reg_payment_breakdown = frappe.db.sql(
+		f"""
+		SELECT
+			owner,
+			SUM(CASE WHEN payment_mode = 'Card' THEN amount ELSE 0 END) AS card,
+			SUM(CASE WHEN payment_mode = 'UPI' THEN amount ELSE 0 END) AS gpay,
+			SUM(CASE WHEN payment_mode = 'Credit - Corporate' THEN amount ELSE 0 END) AS credit_bills
+		FROM (
+			SELECT v.collected_by AS owner, vp.payment_mode AS payment_mode, vp.amount AS amount
+			FROM `tabBilling Payment` vp
+			INNER JOIN `tabPatient Visit` v ON v.name = vp.parent AND vp.parenttype = 'Patient Visit'
+			WHERE v.registration_category = 'OP' AND v.net_amount > 0 {reg_conditions}
+
+			UNION ALL
+
+			SELECT v.collected_by AS owner, v.payment_mode AS payment_mode, v.amount_collected AS amount
+			FROM `tabPatient Visit` v
+			WHERE v.registration_category = 'OP' AND v.net_amount > 0 {reg_conditions}
+				AND NOT EXISTS (
+					SELECT 1 FROM `tabBilling Payment` vp2
+					WHERE vp2.parent = v.name AND vp2.parenttype = 'Patient Visit'
+				)
+		) combined
+		GROUP BY owner
+		""",
+		reg_values,
+		as_dict=True,
+	)
+	reg_payment_breakdown_by_owner = {row.owner: row for row in reg_payment_breakdown}
+	for row in registration_fees:
+		breakdown = reg_payment_breakdown_by_owner.get(row.owner) or frappe._dict()
+		row.card = flt(breakdown.get("card"))
+		row.gpay = flt(breakdown.get("gpay"))
+		row.credit_bills = flt(breakdown.get("credit_bills"))
 
 	return_conditions, return_values = _date_range_conditions(filters, "return_date_time")
 	returns = frappe.db.sql(

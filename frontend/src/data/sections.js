@@ -29,7 +29,9 @@ export const DESK_ONLY = new Set([
 ]);
 
 const f = (doctype) => ({ kind: "form", doctype });
-const p = (page, label) => ({ kind: "page", page, label });
+// countMethod: an optional whitelisted method returning a plain number, so
+// the page's own tile can show a badge like a form's list count does.
+const p = (page, label, countMethod) => ({ kind: "page", page, label, countMethod });
 
 export const SECTIONS = [
 	{
@@ -41,7 +43,17 @@ export const SECTIONS = [
 		// waiting lists already bring each consultation's orders to the counter.
 		// Discharge Bill listed here too: otherwise its list was only reachable
 		// from a bill's "Discharge Bill" button or the Home card.
-		items: [f("Billing"), f("Discharge Bill"), f("Sales Return"), f("Patient Advance")],
+		items: [
+			f("Billing"),
+			f("Discharge Bill"),
+			f("Sales Return"),
+			f("Patient Advance"),
+			p(
+				"billing-refunds",
+				"Pending Refunds",
+				"metta.sales.doctype.billing_refund.billing_refund.get_pending_count"
+			),
+		],
 	},
 	{
 		key: "pharmacy",
@@ -212,6 +224,7 @@ const ITEM_ICONS = {
 	"Unit of Measure": "ruler",
 	"Ward Master": "bed-double",
 	"Room Master": "door-open",
+	"billing-refunds": "rotate-ccw",
 	"daily-collection-report": "banknote",
 	"collection-report": "hand-coins",
 	"outletwise-expiry-report": "hourglass",

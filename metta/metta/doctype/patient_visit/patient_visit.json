@@ -70,6 +70,8 @@
   "charity_amount",
   "discount_amount",
   "net_amount",
+  "amount_collected",
+  "payments",
   "payment_mode",
   "corporate_customer",
   "collected_by",
@@ -524,17 +526,34 @@
   },
   {
    "depends_on": "eval:doc.net_amount > 0",
+   "fieldname": "amount_collected",
+   "fieldtype": "Currency",
+   "label": "Amount Collected Now",
+   "precision": "2"
+  },
+  {
+   "depends_on": "eval:doc.net_amount > 0",
+   "description": "How Amount Collected Now was actually paid, split across one or more modes. Left empty, Amount Collected Now is kept exactly as typed (old behaviour, single Payment Mode below).",
+   "fieldname": "payments",
+   "fieldtype": "Table",
+   "label": "Payment Breakdown",
+   "options": "Billing Payment"
+  },
+  {
+   "depends_on": "eval:doc.net_amount > 0",
+   "description": "Auto-set from Payment Breakdown once it has rows: the single mode used, or \"Split\" when more than one was used.",
    "fieldname": "payment_mode",
    "fieldtype": "Select",
    "label": "Payment Mode",
-   "options": "\nCash\nUPI\nCard\nCredit - Corporate"
+   "options": "\nCash\nUPI\nCard\nCredit - Corporate\nSplit",
+   "read_only_depends_on": "eval:doc.payments && doc.payments.length"
   },
   {
-   "depends_on": "eval:doc.payment_mode==\"Credit - Corporate\"",
+   "depends_on": "eval:doc.payment_mode==\"Credit - Corporate\" || (doc.payments||[]).some(r => r.payment_mode==\"Credit - Corporate\")",
    "fieldname": "corporate_customer",
    "fieldtype": "Link",
    "label": "Corporate Customer",
-   "mandatory_depends_on": "eval:doc.payment_mode==\"Credit - Corporate\"",
+   "mandatory_depends_on": "eval:doc.payment_mode==\"Credit - Corporate\" || (doc.payments||[]).some(r => r.payment_mode==\"Credit - Corporate\")",
    "options": "Corporate Customer"
   },
   {

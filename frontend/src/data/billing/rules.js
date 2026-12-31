@@ -166,6 +166,21 @@ export function remainingToCollect(doc) {
 	return Math.max(round2(flt(doc.amount_due) - collected), 0);
 }
 
+// Billing.validate_amount_collected's own overpaid = amount_collected -
+// amount_due: a patient can genuinely send more than due over UPI/Card (that
+// money already left their account), so the Add-Tender screen shows it
+// instead of hiding it behind "Remaining to Collect" flooring at 0. A
+// Billing Refund record gets created automatically once the bill is
+// submitted - see Billing.create_overpayment_refund.
+export function overpaidAmount(doc) {
+	const collected = (doc.payments || []).reduce((sum, row) => sum + flt(row.amount), 0);
+	return Math.max(round2(collected - flt(doc.amount_due)), 0);
+}
+
+// Cash change is handed back on the spot, so only UPI/Card can ever be
+// over-collected and tracked for a later refund.
+export const DIGITAL_PAYMENT_MODES = ["UPI", "Card"];
+
 // auto_apply_advance: an IP bill uses the advance up to the Payable Amount,
 // unless staff typed their own figure.
 function autoApplyAdvance(doc, state) {

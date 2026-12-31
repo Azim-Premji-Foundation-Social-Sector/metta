@@ -1,0 +1,168 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "autoname": "BREF-.YYYY.-.#####",
+ "creation": "2026-12-31 00:00:00",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "reference_doctype",
+  "reference_name",
+  "patient_name",
+  "column_break_ovp",
+  "overpaid_amount",
+  "payment_mode",
+  "received_ref",
+  "status_section",
+  "status",
+  "column_break_rfd",
+  "refund_reference_no",
+  "refund_date",
+  "refunded_by"
+ ],
+ "fields": [
+  {
+   "description": "What this overpayment was collected against - a Billing (service/pharmacy bill) or a Patient Visit (registration fee).",
+   "fieldname": "reference_doctype",
+   "fieldtype": "Select",
+   "in_standard_filter": 1,
+   "label": "On",
+   "options": "Billing\nPatient Visit",
+   "read_only": 1,
+   "reqd": 1
+  },
+  {
+   "fieldname": "reference_name",
+   "fieldtype": "Dynamic Link",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Reference",
+   "options": "reference_doctype",
+   "read_only": 1,
+   "reqd": 1
+  },
+  {
+   "fieldname": "patient_name",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Patient Name",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_ovp",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "Amount Collected Now minus Amount Due, at the moment the bill was submitted.",
+   "fieldname": "overpaid_amount",
+   "fieldtype": "Currency",
+   "in_list_view": 1,
+   "label": "Overpaid Amount",
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "description": "Only UPI/Card can be over-collected - Cash change is handed back on the spot, so it never reaches here.",
+   "fieldname": "payment_mode",
+   "fieldtype": "Select",
+   "label": "Received Via",
+   "options": "UPI\nCard",
+   "read_only": 1
+  },
+  {
+   "fieldname": "received_ref",
+   "fieldtype": "Data",
+   "label": "Received Reference No.",
+   "read_only": 1
+  },
+  {
+   "fieldname": "status_section",
+   "fieldtype": "Section Break",
+   "label": "Refund Status"
+  },
+  {
+   "default": "Pending",
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Status",
+   "options": "Pending\nRefunded"
+  },
+  {
+   "fieldname": "column_break_rfd",
+   "fieldtype": "Column Break"
+  },
+  {
+   "depends_on": "eval:doc.status==\"Refunded\"",
+   "description": "The UPI/card reversal's own reference number - proof the money actually went back.",
+   "fieldname": "refund_reference_no",
+   "fieldtype": "Data",
+   "label": "Refund Reference No.",
+   "mandatory_depends_on": "eval:doc.status==\"Refunded\""
+  },
+  {
+   "depends_on": "eval:doc.status==\"Refunded\"",
+   "fieldname": "refund_date",
+   "fieldtype": "Date",
+   "label": "Refund Date"
+  },
+  {
+   "fieldname": "refunded_by",
+   "fieldtype": "Link",
+   "label": "Refunded By",
+   "options": "User",
+   "read_only": 1
+  }
+ ],
+ "grid_page_length": 50,
+ "index_web_pages_for_search": 1,
+ "links": [],
+ "modified": "2026-12-31 00:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Sales",
+ "name": "Billing Refund",
+ "naming_rule": "Expression",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "cancel": 1,
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Billing Staff",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Account Staff",
+   "write": 1
+  },
+  {
+   "read": 1,
+   "role": "Management"
+  }
+ ],
+ "row_format": "Dynamic",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": []
+}
