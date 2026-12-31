@@ -337,6 +337,7 @@ has_permission = {
 	"Purchase Order": "metta.purchase_order.doctype.purchase_order.purchase_order.has_permission",
 	"Purchase Bill": "metta.purchase_order.doctype.purchase_bill.purchase_bill.has_permission",
 	"Billing": "metta.sales.doctype.billing.billing.has_permission",
+	"Sales Return": "metta.sales.doctype.sales_return.sales_return.has_permission",
 }
 
 # Desk forms (Billing, Doctor Consultation) read the hospital's billing

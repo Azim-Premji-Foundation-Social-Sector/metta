@@ -209,6 +209,15 @@ const GROUPS = [
 				// Only where the pharmacy makes its own bills.
 				when: () => session.billing?.separate_counters,
 			},
+			{
+				label: "Sales Returns",
+				to: { name: "BillingSalesReturnList" },
+				roles: ["Pharmacy Staff"],
+				match: ["BillingSalesReturnList", "BillingSalesReturnForm"],
+				icon: "undo-2",
+				// The pharmacy takes back what it billed (sales_return.has_permission).
+				when: () => session.billing?.separate_counters,
+			},
 			home("pharmacy", "PharmacyHome", ["StockLookup"]),
 			section("store"),
 			section("warehouse"),

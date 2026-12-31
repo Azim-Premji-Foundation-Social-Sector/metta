@@ -115,7 +115,7 @@
 					}}</span>
 				</div>
 
-				<div>
+				<div v-if="!splitting">
 					<p id="pay-mode" class="ctl-label mb-1.5">Payment mode</p>
 					<!-- Arrow keys move between modes, like any radio group. -->
 					<div
@@ -145,9 +145,84 @@
 							{{ m === "Credit - Corporate" ? "Corporate" : m }}
 						</button>
 					</div>
+					<button
+						v-if="!ro"
+						type="button"
+						class="mt-2 text-sm font-medium text-brand-700 hover:underline"
+						@click="startSplit"
+					>
+						Split payment
+					</button>
 				</div>
 
-				<div>
+				<!-- Split: one row per mode; the last row takes what's left. -->
+				<div v-else>
+					<p class="ctl-label mb-1.5">Payment split</p>
+					<div class="flex flex-col gap-2">
+						<div
+							v-for="(row, i) in doc.payments"
+							:key="i"
+							class="flex items-center gap-2"
+						>
+							<select
+								v-model="row.payment_mode"
+								:aria-label="`Payment ${i + 1} mode`"
+								:disabled="ro"
+								class="ctl w-32 shrink-0"
+								@change="calc()"
+							>
+								<option v-for="m in modes" :key="m" :value="m">
+									{{ m === "Credit - Corporate" ? "Corporate" : m }}
+								</option>
+							</select>
+							<input
+								type="number"
+								min="0"
+								step="any"
+								:aria-label="`Payment ${i + 1} amount`"
+								class="ctl text-right tabular-nums"
+								:value="row.amount"
+								:readonly="ro"
+								@change="onSplitAmount(i, $event.target.value)"
+							/>
+							<button
+								v-if="!ro && doc.payments.length > 2"
+								type="button"
+								class="h-8 w-8 shrink-0 rounded-md text-gray-500 hover:bg-gray-100"
+								:aria-label="`Remove payment ${i + 1}`"
+								@click="removeSplitRow(i)"
+							>
+								×
+							</button>
+						</div>
+					</div>
+					<div v-if="!ro" class="mt-2 flex items-center gap-4 text-sm">
+						<button
+							type="button"
+							class="font-medium text-brand-700 hover:underline"
+							@click="addSplitRow"
+						>
+							Add another
+						</button>
+						<button
+							type="button"
+							class="font-medium text-gray-600 hover:underline"
+							@click="stopSplit"
+						>
+							Single payment
+						</button>
+					</div>
+					<p
+						v-if="splitLeft !== 0"
+						class="mt-2 text-sm font-semibold"
+						:class="splitLeft > 0 ? 'text-amber-800' : 'text-red-700'"
+					>
+						{{ splitLeft > 0 ? "Still to collect" : "More than due by" }}
+						{{ money(Math.abs(splitLeft)) }}
+					</p>
+				</div>
+
+				<div v-if="!splitting">
 					<label for="pb-coll" class="ctl-label mb-1 block">Amount collected</label>
 					<input
 						id="pb-coll"
@@ -266,6 +341,9 @@ const editing = ref(false);
 const snapshot = ref("");
 const collectEl = ref(null);
 const modeEls = {};
+// Split payment: doc.payments rows (Billing Payment), totalled into Amount
+// Collected and Payment Mode ("Split") by calculateTotals, as on the full form.
+const splitting = ref(false);
 
 const isNew = computed(() => props.name === "new" || !!doc.value?.__islocal);
 const canWrite = computed(() => (isNew.value ? perms.value.create : perms.value.write));
@@ -296,6 +374,12 @@ const modes = computed(() =>
 const dirty = computed(
 	() => !!doc.value && JSON.stringify(toPayload(doc.value)) !== snapshot.value
 );
+const splitLeft = computed(() => {
+	const d = doc.value;
+	if (!d || !splitting.value) return 0;
+	const paid = (d.payments || []).reduce((sum, r) => sum + flt(r.amount), 0);
+	return Math.round((flt(d.amount_due) - paid) * 100) / 100;
+});
 
 const toNum = (v) => (v === "" ? null : parseFloat(v));
 const newRow = (data) => ({ qty: 1, conversion_factor: 1, ...data });
@@ -324,6 +408,7 @@ async function load() {
 			if (doc.value.docstatus === 0 && !doc.value.payment_mode)
 				doc.value.payment_mode = "Cash";
 		}
+		splitting.value = !!(doc.value.payments || []).length;
 		await refreshLookups();
 		calc();
 		takeSnapshot();
@@ -522,6 +607,52 @@ function onModeKey(e) {
 	nextTick(() => modeEls[next]?.focus());
 }
 
+// ---------- split payment ----------
+function startSplit() {
+	const d = doc.value;
+	const first = d.payment_mode && d.payment_mode !== "Split" ? d.payment_mode : "Cash";
+	const second = modes.value.find((m) => m !== first);
+	d.payments = [
+		{ payment_mode: first, amount: null },
+		{ payment_mode: second, amount: flt(d.amount_due) || null },
+	];
+	splitting.value = true;
+	calc();
+}
+function stopSplit() {
+	const d = doc.value;
+	const mode = d.payments?.[0]?.payment_mode || "Cash";
+	d.payments = [];
+	d.payment_mode = mode;
+	d.amount_collected = flt(d.amount_due);
+	splitting.value = false;
+	calc();
+	focusCollect();
+}
+function addSplitRow() {
+	const used = new Set(doc.value.payments.map((r) => r.payment_mode));
+	const mode = modes.value.find((m) => !used.has(m)) || "Cash";
+	doc.value.payments.push({ payment_mode: mode, amount: Math.max(splitLeft.value, 0) || null });
+	calc();
+}
+function removeSplitRow(i) {
+	doc.value.payments.splice(i, 1);
+	calc();
+}
+// Typing an amount refills the last row with what's left, so a usual
+// "part cash, rest UPI" needs one number.
+function onSplitAmount(i, v) {
+	const rows = doc.value.payments;
+	rows[i].amount = toNum(v);
+	const last = rows.length - 1;
+	if (i !== last) {
+		const others = rows.reduce((sum, r, j) => (j === last ? sum : sum + flt(r.amount)), 0);
+		rows[last].amount =
+			Math.max(Math.round((flt(doc.value.amount_due) - others) * 100) / 100, 0) || null;
+	}
+	calc();
+}
+
 // ---------- collect & print ----------
 function printBill(name, win) {
 	const q = new URLSearchParams({
@@ -542,6 +673,16 @@ async function collect() {
 	// A second Enter while the first is still saving must not bill twice.
 	if (busy.value || ro.value) return;
 	saveError.value = "";
+	if (splitting.value) {
+		// The server refuses ₹0 rows; an empty row is just unused.
+		doc.value.payments = doc.value.payments.filter((r) => flt(r.amount) > 0);
+		if (!doc.value.payments.length) splitting.value = false;
+		calc();
+		if (splitLeft.value < 0) {
+			saveError.value = "The split adds up to more than the amount to pay.";
+			return;
+		}
+	}
 	const missing = billingMissing(doc.value);
 	if (!doc.value.payment_mode) missing.push("Payment Mode");
 	if (missing.length) {

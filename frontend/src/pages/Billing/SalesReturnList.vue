@@ -21,6 +21,7 @@ import { onMounted, ref } from "vue";
 import AppLayout from "@/components/AppLayout.vue";
 import DataList from "@/components/DataList.vue";
 import { getPerms } from "@/data/billing/docApi";
+import { session } from "@/data/session";
 
 const TABS = [
 	{ label: "Draft", filters: [["docstatus", "=", 0]] },
@@ -29,9 +30,13 @@ const TABS = [
 	{ label: "All", filters: [] },
 ];
 
-// Only roles with create on Sales Return see New (System Manager today).
+// Only roles with create on Sales Return see New. Pharmacy Staff have it for
+// separate counters only (sales_return.has_permission refuses it otherwise).
 const canCreate = ref(false);
 onMounted(async () => {
-	canCreate.value = !!(await getPerms("Sales Return").catch(() => ({}))).create;
+	const create = !!(await getPerms("Sales Return").catch(() => ({}))).create;
+	const pharmacyOnly =
+		session.roles.includes("Pharmacy Staff") && !session.roles.includes("System Manager");
+	canCreate.value = create && (!pharmacyOnly || !!session.billing?.separate_counters);
 });
 </script>

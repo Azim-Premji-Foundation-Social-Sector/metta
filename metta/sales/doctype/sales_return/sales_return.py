@@ -6,6 +6,7 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.utils import flt
 
+from metta.sales.doctype.billing_settings.billing_settings import separate_counters
 from metta.stock.doctype.stock_ledger_entry.stock_ledger_entry import (
 	create_stock_ledger_entry,
 	reverse_stock_ledger_entries,
@@ -16,6 +17,30 @@ from metta.stock.doctype.stock_ledger_entry.stock_ledger_entry import (
 # is disposal-only - the return is still recorded for audit purposes, but
 # nothing goes back into stock, since it was already in a patient's possession.
 RESTOCK_ELIGIBLE_REASONS = {"Not Required", "Discontinued by Doctor", "Excess Dispensed"}
+
+READ_PTYPES = (None, "read", "print", "report", "export", "email", "share", "select")
+# Bills the pharmacy may take returns against; old Mixed bills (made before
+# the counters were split) hold medicines too.
+PHARMACY_RETURN_BILL_TYPES = ("Pharmacy", "Mixed")
+
+
+def has_permission(doc, ptype=None, user=None):
+	# Pharmacy Staff make returns only where the pharmacy makes its own bills
+	# (Billing Settings > Separate counters), and only against those bills.
+	# With one counter, returns stay with the Billing desk.
+	if ptype in READ_PTYPES:
+		return True
+	roles = frappe.get_roles(user)
+	if "System Manager" in roles or "Pharmacy Staff" not in roles:
+		return True
+	if not separate_counters():
+		return False
+	if isinstance(doc, str):
+		doc = frappe.db.get_value("Sales Return", doc, ["against_sales_bill"], as_dict=True) or {}
+	bill = doc.get("against_sales_bill")
+	if not bill:
+		return True
+	return frappe.db.get_value("Billing", bill, "bill_type") in PHARMACY_RETURN_BILL_TYPES
 
 
 class SalesReturn(Document):

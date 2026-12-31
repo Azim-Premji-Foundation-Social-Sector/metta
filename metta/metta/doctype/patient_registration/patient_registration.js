@@ -2,7 +2,7 @@
 // For license information, please see license.txt
 
 // The only Billing Categories ever picked without a Company behind them -
-// everything else (Corporate, Woodstock Corporate, Wynbrg, any future
+// everything else (Corporate, "Acme Corporate", any future
 // company's own record) is company-driven and tracks corporate_customer.
 const FIXED_BILLING_CATEGORIES = ["General", "Staff", "Staff Dependent"];
 
@@ -48,7 +48,7 @@ frappe.ui.form.on("Patient Registration", {
 			// Name itself is.
 			if (frm.doc.staff_id) frm.set_value("staff_id", "");
 			// Every company has its own Billing Category record (e.g.
-			// "Woodstock Corporate", "Wynbrg") - not just one literally named
+			// "Acme Corporate", "City School") - not just one literally named
 			// "Corporate" - so anything other than the three fixed, no-company
 			// categories is company-driven and clears with it.
 			if (
@@ -212,7 +212,7 @@ function check_dependent_aged_out_preview(frm) {
 	}
 }
 
-// A Corporate category like Woodstock's own +10% is the hospital charging
+// A Corporate category with a markup (e.g. +10%) is the hospital charging
 // MORE, not a concession - finance doesn't want it called "Charity"
 // anywhere they see it, "TDS" is their own term for this specific markup.
 // The stored value stays "Increase" everywhere in code/reports - only what

@@ -286,15 +286,11 @@ def is_staff_family(category) -> bool:
 
 
 def ensure_default_billing_categories():
-	# Called once per migrate (see hooks.py's after_migrate) - creates the
-	# three Billing Categories this feature depends on if the hospital
-	# hasn't already set them up by hand, so Staff/Dependent auto-assignment
-	# never fails with "Category Price Adjustment not found" on a fresh site.
-	defaults = {
-		STAFF_CATEGORY: 100,
-		STAFF_DEPENDENT_CATEGORY: 60,
-		GENERAL_CATEGORY: 0,
-	}
+	# Called once per migrate (see hooks.py's after_migrate). Only General
+	# (no discount) is created: every patient needs a category to fall back
+	# to. Staff, staff family, BPL and their rates are each hospital's own
+	# policy, added in the Category Price Adjustment master.
+	defaults = {GENERAL_CATEGORY: 0}
 	for category_name, charity_percent in defaults.items():
 		if frappe.db.exists("Category Price Adjustment", category_name):
 			continue
@@ -305,7 +301,6 @@ def ensure_default_billing_categories():
 				"adjustment_type": "Charity",
 				"charity_percent": charity_percent,
 				"charity_status": "Active",
-				"staff_family": int(category_name == STAFF_DEPENDENT_CATEGORY),
 			}
 		).insert(ignore_permissions=True)
 

@@ -353,7 +353,8 @@ const clinicalCards = computed(() => {
 				{
 					docstatus: 1,
 					sale_datetime: b,
-					billing_category: ["in", ["Staff", "Staff Dependent"]],
+					// Staff + categories ticked "For Staff Family" (from the server).
+					billing_category: ["in", d.subsidy_staff_categories || ["Staff"]],
 					charity_amount: [">", 0],
 				},
 			]),

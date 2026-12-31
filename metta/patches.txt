@@ -18,3 +18,4 @@ metta.patches.keep_ip_admission_charge_item
 metta.patches.visit_fee_settings
 metta.patches.settings_plain_labels
 metta.patches.staff_family_category
+metta.patches.emergency_department_tick

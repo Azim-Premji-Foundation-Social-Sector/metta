@@ -203,19 +203,23 @@ def get_masters_overview(doctypes):
 	reported as set up once it has been saved."""
 	doctypes = frappe.parse_json(doctypes) if isinstance(doctypes, str) else doctypes
 	out = {}
-	for dt in doctypes or []:
-		if not frappe.db.exists("DocType", dt) or not frappe.has_permission(dt, "read"):
+	for requested in doctypes or []:
+		# The DocType lookup ignores letter case but table names don't, so a
+		# name typed with the wrong case would crash the whole call; use the
+		# real name and still answer under the name that was asked for.
+		dt = frappe.db.get_value("DocType", requested, "name")
+		if not dt or not frappe.has_permission(dt, "read"):
 			continue
 		if frappe.get_meta(dt).issingle:
 			# tabSingles has no creation column, so get_value's default
 			# ordering fails there - read it with plain SQL.
 			rows = frappe.db.sql("select field, value from `tabSingles` where doctype = %s", dt, as_dict=True)
 			modified = next((r.value for r in rows if r.field == "modified"), None)
-			out[dt] = {"count": None, "single": 1, "modified": modified, "set_up": bool(rows)}
+			out[requested] = {"count": None, "single": 1, "modified": modified, "set_up": bool(rows)}
 			continue
 		count = frappe.db.count(dt)
 		modified = frappe.db.get_value(dt, {}, "modified", order_by="modified desc") if count else None
-		out[dt] = {"count": count, "single": 0, "modified": modified, "set_up": count > 0}
+		out[requested] = {"count": count, "single": 0, "modified": modified, "set_up": count > 0}
 	return out
 
 

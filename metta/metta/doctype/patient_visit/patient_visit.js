@@ -516,8 +516,8 @@ frappe.ui.form.on("Patient Visit", {
 				frm.set_value("adjustment_type", (adjustment && adjustment.adjustment_type) || "");
 				// Any patient who belongs to a company at all (Corporate
 				// Customer set - regardless of whether that company's own
-				// category happens to charge extra, like Woodstock, or not,
-				// like most others) normally goes on their employer's credit
+				// category happens to charge extra or not)
+				// normally goes on their employer's credit
 				// account - suggested here so Front Desk doesn't have to
 				// remember to pick it by hand, but still just a starting
 				// point: a patient who says "bill me directly, I'll claim it
@@ -830,7 +830,7 @@ function render_bed_transfer_history(frm) {
 	});
 }
 
-// A Corporate category like Woodstock's own +10% is the hospital charging
+// A Corporate category with a markup (e.g. +10%) is the hospital charging
 // MORE, not a concession - finance doesn't want it called "Charity"
 // anywhere they see it, "TDS" is their own term for this specific markup.
 // The stored value stays "Increase" everywhere in code/reports - only what

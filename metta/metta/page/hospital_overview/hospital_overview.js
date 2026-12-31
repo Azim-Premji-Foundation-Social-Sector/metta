@@ -158,6 +158,9 @@ function ho_render(page, data) {
 				)
 				.join("")
 		: "";
+	// Kept for the "Staff & Dependents" drill-down list (staff + categories
+	// ticked "For Staff Family").
+	page.ho.subsidy_staff_categories = data.subsidy_staff_categories;
 	const modeSub = modeEntries.length
 		? modeEntries.map(([mode, amt]) => `${mode} ${format_currency(amt)}`).join(" · ")
 		: __("No collections in this range");
@@ -784,7 +787,7 @@ function ho_clinicalDrillTarget(key, page, data) {
 				filters: {
 					docstatus: 1,
 					sale_datetime: between,
-					billing_category: ["in", ["Staff", "Staff Dependent"]],
+					billing_category: ["in", page.ho.subsidy_staff_categories || ["Staff"]],
 					charity_amount: [">", 0],
 				},
 			};

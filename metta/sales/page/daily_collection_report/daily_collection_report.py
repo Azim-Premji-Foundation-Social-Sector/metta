@@ -8,7 +8,7 @@ from frappe.utils import flt
 from metta.metta.doctype.patient_registration.patient_registration import (
 	GENERAL_CATEGORY,
 	STAFF_CATEGORY,
-	STAFF_DEPENDENT_CATEGORY,
+	staff_family_categories,
 )
 from metta.sales.report.collection_report.collection_report import execute as get_collection_report_data
 
@@ -189,11 +189,11 @@ def get_charity(from_date, to_date):
 		"label",
 	)
 
-	# These three are always shown, even with nothing to report for the
-	# period - unlike a corporate tie-up category, they're permanent fixtures
-	# of the billing model, not something that only exists when it's used.
-	details = {GENERAL_CATEGORY: [], STAFF_CATEGORY: [], STAFF_DEPENDENT_CATEGORY: []}
-	order = [GENERAL_CATEGORY, STAFF_CATEGORY, STAFF_DEPENDENT_CATEGORY]
+	# General, Staff and the staff family categories are always shown, even
+	# with nothing to report for the period - unlike a corporate tie-up
+	# category, they're standing parts of the billing model.
+	order = _standing_categories()
+	details = {c: [] for c in order}
 	for r in rows:
 		category = r.category or _("Not Set")
 		if category not in details:
@@ -227,14 +227,20 @@ def get_charity(from_date, to_date):
 	}
 
 
+def _standing_categories() -> list:
+	# General always; Staff and the categories ticked "For Staff Family" only
+	# where this hospital has them.
+	staff = [STAFF_CATEGORY] if frappe.db.exists("Category Price Adjustment", STAFF_CATEGORY) else []
+	return [GENERAL_CATEGORY, *staff, *[c for c in staff_family_categories() if c]]
+
+
 def _charity_display_label(category):
 	# The reference report names its charity groups "STAFF CHARITY" / "GENERAL
 	# CHARITY" / "STAFF DEPENDENT CHARITY" - this app's own Category Price
-	# Adjustment master is just named "Staff" / "General" / "Staff Dependent"
-	# (renaming those would break the exact-string checks elsewhere in the
-	# app, e.g. Patient Visit's Staff-only fields), so " Charity" is appended
-	# here purely for display. A category that's already a full, specific
-	# name (e.g. "Woodstock School (Students)") is left as-is.
+	# Adjustment master names are short ("Staff", "General"), so " Charity"
+	# is appended here purely for display. A category that's already a full,
+	# specific name ending in brackets (e.g. "City School (Students)") is
+	# left as-is.
 	category = category or _("Not Set")
 	if category.endswith(")"):
 		return category
@@ -287,11 +293,9 @@ def get_user_wise_charity(from_date, to_date):
 		for r in registration_charity_rows
 	]
 
-	# General/Staff/Staff Dependent are permanent fixtures of the billing
-	# model (see get_charity's own details boxes) - always shown as columns,
-	# even with nothing to report for the period, rather than only appearing
-	# once something has actually been discounted under them.
-	categories = [GENERAL_CATEGORY, STAFF_CATEGORY, STAFF_DEPENDENT_CATEGORY]
+	# Standing categories (see get_charity's own details boxes) are always
+	# shown as columns, even with nothing to report for the period.
+	categories = _standing_categories()
 	by_user = {}
 	for r in rows:
 		category = r.category or _("Not Set")

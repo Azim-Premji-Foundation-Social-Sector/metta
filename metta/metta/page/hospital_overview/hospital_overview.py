@@ -4,7 +4,13 @@
 import frappe
 from frappe.utils import add_days, flt, getdate, nowdate
 
-SUBSIDY_STAFF_CATEGORIES = ["Staff", "Staff Dependent"]
+from metta.metta.doctype.patient_registration.patient_registration import staff_family_categories
+
+
+def subsidy_staff_categories() -> list:
+	# Staff themselves plus every category ticked "For Staff Family", so the
+	# tile follows each hospital's own category names.
+	return ["Staff", *[c for c in staff_family_categories() if c]]
 
 
 def _payment_modes():
@@ -242,9 +248,8 @@ def _billing(from_date, to_date, category):
 		by_mode[mode] = by_mode.get(mode, 0) + flt(b.amount_collected)
 
 	general_bills = [b for b in bills if b.billing_category == "General" and flt(b.charity_amount) > 0]
-	staff_bills = [
-		b for b in bills if b.billing_category in SUBSIDY_STAFF_CATEGORIES and flt(b.charity_amount) > 0
-	]
+	staff_categories = subsidy_staff_categories()
+	staff_bills = [b for b in bills if b.billing_category in staff_categories and flt(b.charity_amount) > 0]
 	tds_bills = [b for b in bills if b.adjustment_type == "Increase" and flt(b.charity_amount) > 0]
 
 	advance_rows = frappe.get_all(
@@ -260,6 +265,7 @@ def _billing(from_date, to_date, category):
 		"subsidy_general_count": len(general_bills),
 		"subsidy_staff_amount": sum(flt(b.charity_amount) for b in staff_bills),
 		"subsidy_staff_count": len(staff_bills),
+		"subsidy_staff_categories": staff_categories,
 		"tds_amount": sum(flt(b.charity_amount) for b in tds_bills),
 		"tds_count": len(tds_bills),
 	}

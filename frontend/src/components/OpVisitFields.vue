@@ -124,7 +124,7 @@
 				inputmode="decimal"
 				@update:model-value="ov.onCharityAmountInput"
 			/>
-			<!-- An Increase category (e.g. Woodstock) adds TDS on top - not a discount. -->
+			<!-- An Increase category (a company markup) adds TDS on top - not a discount. -->
 			<TextField
 				id="discount_amount"
 				:model-value="money(ov.totals.value.discount_amount)"

@@ -26,8 +26,6 @@ from metta.metta.doctype.hospital_workflow_settings.hospital_workflow_settings i
 
 EMERGENCY = "Emergency"
 GENERAL = "General"
-# Department picked by hand that always means an emergency visit.
-EMERGENCY_DEPARTMENT = "Emergency"
 
 
 def _minutes(value) -> int | None:
@@ -153,7 +151,8 @@ def suggest_visit_types(
 	emergency = (
 		(registration_type and _kinds("Registration type Master").get(registration_type) == EMERGENCY)
 		or (consultation_type and _kinds("Consultation Type").get(consultation_type) == EMERGENCY)
-		or department == EMERGENCY_DEPARTMENT
+		# A department ticked "Emergency Department" (Casualty, ER, ...).
+		or (department and frappe.db.get_value("Department", department, "is_emergency"))
 		or in_emergency_hours(date, time)
 	)
 	kind = EMERGENCY if emergency else GENERAL

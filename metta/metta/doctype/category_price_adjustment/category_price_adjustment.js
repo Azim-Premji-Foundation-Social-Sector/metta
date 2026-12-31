@@ -1,7 +1,7 @@
 // Copyright (c) 2026, tfss and contributors
 // For license information, please see license.txt
 
-// This is the master rate record itself (e.g. "Woodstock Corporate" at
+// This is the master rate record itself (e.g. "Acme Corporate" at
 // +10%) - Charity Percent is the one field shared by both a real discount
 // and a Corporate markup like this. Finance's own term for the markup case
 // is "TDS", never "Charity" - the label here just follows whatever this
