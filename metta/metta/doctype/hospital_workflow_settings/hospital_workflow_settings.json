@@ -14,7 +14,7 @@
   "staff_section",
   "dependent_child_age_limit",
   "admission_section",
-  "admission_status_roles"
+  "admission_permissions"
  ],
  "fields": [
   {
@@ -23,11 +23,11 @@
    "label": "Admission & Discharge"
   },
   {
-   "description": "Only these roles can change a Patient Visit's Admission Status (Admitted ↔ Discharged). System Manager can always do this regardless of this list.",
-   "fieldname": "admission_status_roles",
-   "fieldtype": "Table MultiSelect",
-   "label": "Who Can Mark a Patient Admitted / Discharged",
-   "options": "Has Role"
+   "description": "Who can Admit a patient (OP \u2192 IP), Discharge one (Admitted \u2192 Discharged), or Both. A role left out of this table has neither, unless it's System Manager, which can always do both.",
+   "fieldname": "admission_permissions",
+   "fieldtype": "Table",
+   "label": "Admission & Discharge Permissions",
+   "options": "Admission Permission"
   },
   {
    "fieldname": "staff_section",
@@ -78,7 +78,7 @@
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2027-01-01 10:00:00.000000",
+ "modified": "2027-01-01 14:00:00.000000",
  "modified_by": "Administrator",
  "module": "metta",
  "name": "Hospital Workflow Settings",

@@ -22,7 +22,12 @@
 						>
 						<span
 							v-if="isIP"
-							class="rounded-full bg-gray-100 px-2.5 py-0.5 text-xs font-semibold text-gray-700"
+							class="rounded-full px-2.5 py-0.5 text-xs font-semibold"
+							:class="
+								doc.admission_status === 'Discharged'
+									? 'bg-green-50 text-green-800'
+									: 'bg-gray-100 text-gray-700'
+							"
 							>{{ doc.admission_status }}</span
 						>
 					</div>
@@ -59,6 +64,14 @@
 					class="flex h-11 items-center rounded-lg border border-violet-200 bg-violet-50 px-4 text-sm font-semibold text-violet-800"
 					>Admitted as {{ admittedAs }}</router-link
 				>
+				<button
+					v-if="isIP && doc.admission_status === 'Admitted' && session.hospital.can_discharge"
+					type="button"
+					class="flex h-11 items-center rounded-lg bg-brand-700 px-5 font-semibold text-white hover:bg-brand-800"
+					@click="confirmDischarge = true"
+				>
+					Discharge
+				</button>
 				<router-link
 					:to="{ name: 'WardVisitEdit', params: { name: doc.name } }"
 					class="flex h-11 items-center rounded-lg border border-gray-300 bg-white px-5 font-semibold hover:bg-gray-50"
@@ -131,16 +144,45 @@
 			</section>
 		</template>
 	</AppLayout>
+
+	<AppDialog v-model="confirmDischarge" title="Discharge patient?">
+		<p class="text-sm text-gray-700">
+			This marks <b>{{ doc?.patient_name }}</b> as Discharged and frees their bed. You can
+			still create the Discharge Bill and Discharge Summary afterwards.
+		</p>
+		<p v-if="dischargeError" class="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">
+			{{ dischargeError }}
+		</p>
+		<template #footer>
+			<button
+				type="button"
+				class="h-9 rounded-lg border border-gray-300 px-4 text-sm font-semibold hover:bg-gray-50"
+				@click="confirmDischarge = false"
+			>
+				Cancel
+			</button>
+			<button
+				type="button"
+				class="h-9 rounded-lg bg-brand-700 px-4 text-sm font-semibold text-white hover:bg-brand-800 disabled:opacity-60"
+				:disabled="discharging"
+				@click="dischargePatient"
+			>
+				{{ discharging ? "Discharging…" : "Discharge" }}
+			</button>
+		</template>
+	</AppDialog>
 </template>
 
 <script setup>
 import { computed, onMounted, ref } from "vue";
 import { call } from "frappe-ui";
 import AppLayout from "@/components/AppLayout.vue";
+import AppDialog from "@/components/AppDialog.vue";
 import SubHeading from "@/components/SubHeading.vue";
 import RecordView from "@/components/RecordView.vue";
 import { api, errorText, VISIT } from "@/data/api";
 import { todayStr } from "@/data/registrationRules";
+import { session } from "@/data/session";
 
 const props = defineProps({ name: { type: String, required: true } });
 
@@ -150,6 +192,9 @@ const advance = ref(null);
 const transfers = ref([]);
 const printing = ref(false);
 const printError = ref("");
+const confirmDischarge = ref(false);
+const discharging = ref(false);
+const dischargeError = ref("");
 
 const isIP = computed(() => doc.value?.registration_category === "IP");
 const today = todayStr();
@@ -160,7 +205,8 @@ const canAdmit = computed(
 		admitChecked.value &&
 		!admittedAs.value &&
 		doc.value?.registration_category === "OP" &&
-		doc.value?.date === today
+		doc.value?.date === today &&
+		session.hospital.can_admit
 );
 
 function money(v) {
@@ -226,6 +272,28 @@ async function printReceipt() {
 		printError.value = errorText(err);
 	} finally {
 		printing.value = false;
+	}
+}
+
+// One click instead of opening Edit, changing the dropdown and saving - runs
+// through the same doc.save() (discharge_date, billing, refunds all follow
+// exactly as they do from the edit screen), just triggered from here.
+async function dischargePatient() {
+	discharging.value = true;
+	dischargeError.value = "";
+	try {
+		await call("frappe.client.set_value", {
+			doctype: "Patient Visit",
+			name: doc.value.name,
+			fieldname: "admission_status",
+			value: "Discharged",
+		});
+		doc.value.admission_status = "Discharged";
+		confirmDischarge.value = false;
+	} catch (err) {
+		dischargeError.value = errorText(err) || "Could not discharge this patient.";
+	} finally {
+		discharging.value = false;
 	}
 }
 </script>

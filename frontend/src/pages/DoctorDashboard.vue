@@ -439,7 +439,7 @@
 		<!-- Lab report, with the review consultation as the next step (as in Desk) -->
 		<AppDialog
 			:model-value="!!reportFor"
-			size="xl"
+			size="2xl"
 			:title="`Lab Report: ${reportFor?.patient_name || reportFor?.name || ''}`"
 			@update:model-value="reportFor = null"
 		>

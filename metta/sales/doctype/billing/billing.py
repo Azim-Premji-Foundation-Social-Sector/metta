@@ -979,8 +979,10 @@ def ip_id_query(doctype, txt, searchfield, start, page_len, filters):
 def get_ip_id_for_op(op_id):
 	# Typing the OP ID should surface the IP admission on its own once that
 	# OP visit has actually been converted - staff shouldn't have to already
-	# know the IP number by heart to look it up.
-	frappe.has_permission("Billing", "read", throw=True)
+	# know the IP number by heart to look it up. Only ever reads Patient
+	# Visit, not Billing - so that's the permission that actually applies
+	# (this is also called from the Visit page, not just from Billing).
+	frappe.has_permission("Patient Visit", "read", throw=True)
 	if not op_id:
 		return None
 	return frappe.db.get_value("Patient Visit", {"converted_from_registration": op_id}, "name")
@@ -991,7 +993,7 @@ def get_op_id_for_ip(ip_id):
 	# Mirrors get_ip_id_for_op() in reverse - typing the IP ID directly
 	# (the common case for IP billing) still surfaces the OP visit it came
 	# from, for reference, without staff having to go find it themselves.
-	frappe.has_permission("Billing", "read", throw=True)
+	frappe.has_permission("Patient Visit", "read", throw=True)
 	if not ip_id:
 		return None
 	return frappe.db.get_value("Patient Visit", ip_id, "converted_from_registration")

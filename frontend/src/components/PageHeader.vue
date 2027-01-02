@@ -27,13 +27,19 @@ const props = defineProps({
 	title: { type: String, required: true },
 	subtitle: { type: String, default: "" },
 	backTo: { type: [String, Object], default: "" },
+	// A list page one level deep (e.g. /billing-refunds) has no path depth to
+	// infer Back from - force it on when the page is only ever reached from
+	// another page (a section tile here), not the sidebar directly.
+	forceBack: Boolean,
 });
 
 const route = useRoute();
 const router = useRouter();
 
 // List pages are reached from the sidebar; only pages below them get Back.
-const showBack = computed(() => route.path.split("/").filter(Boolean).length > 1);
+const showBack = computed(
+	() => props.forceBack || route.path.split("/").filter(Boolean).length > 1
+);
 
 const backFallback = computed(() => {
 	if (props.backTo) return props.backTo;

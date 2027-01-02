@@ -14,7 +14,7 @@
 		<div
 			role="tablist"
 			aria-label="What to list"
-			class="grid shrink-0 grid-cols-1 gap-4 sm:grid-cols-3"
+			class="grid shrink-0 grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4"
 		>
 			<button
 				v-for="c in cards"
@@ -59,6 +59,7 @@
 			:filters="current.filters"
 			:row-route="current.rowRoute"
 			:id-column="current.idLabel"
+			:add-columns="current.addColumns || []"
 		/>
 	</AppLayout>
 </template>
@@ -78,8 +79,9 @@ const router = useRouter();
 const { range, word } = usePeriod();
 
 // The picked card lives in the URL, so Back from a patient returns to the same list.
+const VIEWS = ["registered", "op", "ip", "discharged"];
 const view = computed({
-	get: () => (["registered", "op", "ip"].includes(route.query.view) ? route.query.view : "op"),
+	get: () => (VIEWS.includes(route.query.view) ? route.query.view : "op"),
 	set: (v) => router.replace({ query: { ...route.query, view: v } }),
 });
 
@@ -119,10 +121,35 @@ const CARD_DEFS = computed(() => {
 			rowRoute: toVisit,
 			idLabel: "IP ID",
 		},
+		discharged: {
+			label: "Discharged",
+			icon: "log-out",
+			doctype: "Patient Visit",
+			filters: [
+				["registration_category", "=", "IP"],
+				["admission_status", "=", "Discharged"],
+				...rangeFilters("discharge_date", r),
+			],
+			rowRoute: toVisit,
+			idLabel: "IP ID",
+			addColumns: [
+				{ fieldname: "ward", label: "Ward" },
+				{ fieldname: "bed_no", label: "Bed" },
+				{ fieldname: "doctor_name", label: "Doctor" },
+				{ fieldname: "discharge_date", label: "Discharged On" },
+			],
+		},
 	};
 });
 
-const counts = reactive({ registered: null, op: null, ip: null, waiting: null, admitted: null });
+const counts = reactive({
+	registered: null,
+	op: null,
+	ip: null,
+	discharged: null,
+	waiting: null,
+	admitted: null,
+});
 const inWord = (base) => (word.value ? `${base} ${word.value}` : base);
 
 const cards = computed(() => {
@@ -145,6 +172,7 @@ const cards = computed(() => {
 					? `${show(counts.admitted)} admitted ${word.value}`
 					: "In a bed now",
 		},
+		{ key: "discharged", ...d.discharged, sub: inWord("Discharged") },
 	];
 });
 const current = computed(() => ({ key: view.value, ...CARD_DEFS.value[view.value] }));
@@ -165,10 +193,11 @@ async function count(doctype, filters) {
 async function loadCounts() {
 	const d = CARD_DEFS.value;
 	const r = range.value;
-	const [registered, op, ip, waiting, admitted] = await Promise.all([
+	const [registered, op, ip, discharged, waiting, admitted] = await Promise.all([
 		count(d.registered.doctype, d.registered.filters),
 		count(d.op.doctype, d.op.filters),
 		count(d.ip.doctype, d.ip.filters),
+		count(d.discharged.doctype, d.discharged.filters),
 		// OP vitals still pending in the same dates
 		count("Nurse Interventions", [
 			["status", "=", "Pending"],
@@ -180,7 +209,7 @@ async function loadCounts() {
 			...rangeFilters("admission_date", r),
 		]),
 	]);
-	Object.assign(counts, { registered, op, ip, waiting, admitted });
+	Object.assign(counts, { registered, op, ip, discharged, waiting, admitted });
 }
 watch(() => JSON.stringify(range.value), loadCounts, { immediate: true });
 </script>

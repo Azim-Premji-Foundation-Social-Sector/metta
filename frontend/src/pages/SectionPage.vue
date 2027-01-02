@@ -100,6 +100,7 @@
 			:key="current.key"
 			fill
 			:doctype="current.key"
+			:tabs="LIST_TABS[current.key] || []"
 			:row-route="(r) => viewRoute(current.key, r.name)"
 			:row-href="current.deskOnly ? (r) => deskUrl(current.key, r.name) : null"
 		/>
@@ -186,6 +187,18 @@ const WORK = [
 	},
 ];
 const RECORDS = { label: "Records", note: "Look up", tone: "bg-gray-100 text-gray-700" };
+
+// Status tabs for a submittable record looked up here (not a daily-work
+// form with its own dedicated list screen) - opt-in per doctype so the
+// other forms' lists are unaffected.
+const LIST_TABS = {
+	"Discharge Bill": [
+		{ label: "Draft", filters: [["docstatus", "=", 0]] },
+		{ label: "Submitted", filters: [["docstatus", "=", 1]] },
+		{ label: "Cancelled", filters: [["docstatus", "=", 2]] },
+		{ label: "All", filters: [] },
+	],
+};
 
 // doctype -> { count, modified } (metta.api.get_masters_overview)
 const info = reactive({});

@@ -13,10 +13,9 @@
   "description",
   "classification_section",
   "item_group",
-  "category",
   "item_type",
+  "category",
   "column_break_classification",
-  "sub_category",
   "classification",
   "chemical_composition",
   "stock_pricing_section",
@@ -84,7 +83,6 @@
    "options": "Item Group"
   },
   {
-   "description": "Options are filtered to only show categories that belong to the Group selected above. Purely a reporting/organizational label - decides nothing about Item Type, which comes from Group instead.",
    "fieldname": "category",
    "fieldtype": "Link",
    "in_list_view": 1,
@@ -108,13 +106,7 @@
   },
   {
    "depends_on": "eval:doc.item_group!=\"Service\"",
-   "fieldname": "sub_category",
-   "fieldtype": "Link",
-   "label": "Sub Category",
-   "options": "Item Sub Category"
-  },
-  {
-   "depends_on": "eval:doc.item_group!=\"Service\"",
+   "description": "Drug Schedule",
    "fieldname": "classification",
    "fieldtype": "Link",
    "label": "Classification",
@@ -125,7 +117,7 @@
    "description": "The finished formula this item is made of, e.g. \"Paracetamol 500mg\" - shown on the bill under the item name, exactly as defined here.",
    "fieldname": "chemical_composition",
    "fieldtype": "Link",
-   "label": "Chemical Composition",
+   "label": "Chemical Composition (Generic Name)",
    "options": "Chemical Composition"
   },
   {
@@ -244,7 +236,7 @@
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-10-26 13:00:00.000000",
+ "modified": "2027-01-02 13:37:47.779498",
  "modified_by": "Administrator",
  "module": "Master",
  "name": "Item",

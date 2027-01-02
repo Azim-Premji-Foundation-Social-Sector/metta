@@ -13,8 +13,10 @@ export const session = reactive({
 	roles: [],
 	// Billing Settings: counter mode and bill print per bill type.
 	billing: { separate_counters: false, print: {} },
-	// Settings > Registration & Visits: staff dependent age limit, consultation fee on/off.
-	hospital: { dependent_child_age_limit: 21 },
+	// Settings > Registration & Visits: staff dependent age limit, consultation
+	// fee on/off, and who may admit/discharge a patient (true = unrestricted,
+	// the same as an unconfigured Admission Permissions table).
+	hospital: { dependent_child_age_limit: 21, can_admit: true, can_discharge: true },
 });
 
 export const userResource = createResource({

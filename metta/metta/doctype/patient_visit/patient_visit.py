@@ -7,7 +7,11 @@ from frappe.model.document import Document
 from frappe.model.naming import make_autoname
 from frappe.utils import flt, getdate
 
-from metta.metta.doctype.hospital_workflow_settings.hospital_workflow_settings import collect_consultation_fee
+from metta.metta.doctype.hospital_workflow_settings.hospital_workflow_settings import (
+	check_admit_permission,
+	check_discharge_permission,
+	collect_consultation_fee,
+)
 from metta.metta.doctype.patient_registration.patient_registration import GENERAL_CATEGORY, calculate_age
 from metta.metta.doctype.patient_visit.visit_charges import visit_fees
 from metta.metta.utils import validate_phone_number
@@ -306,6 +310,14 @@ class PatientVisit(Document):
 		# Only IP admissions go through Admitted/Discharged at all.
 		if self.registration_category != "IP":
 			return
+		# Covers the initial Admitted status on a brand-new admission too, not
+		# just a later flip - each direction needs its own permission (Front
+		# Desk may admit but not discharge; a doctor may discharge but not
+		# re-admit, and so on).
+		if self.is_new() or (self.has_value_changed("admission_status") and self.admission_status != "Discharged"):
+			check_admit_permission()
+		elif self.has_value_changed("admission_status") and self.admission_status == "Discharged":
+			check_discharge_permission()
 		if self.admission_status == "Discharged":
 			# Whoever flips the status is doing it right now, at the moment
 			# the patient is actually leaving - not backdating it, so "today"
@@ -654,6 +666,7 @@ def get_admission_defaults(op_registration):
 	# admitting the patient to fill in fresh, not copied from the OP visit.
 	op = frappe.get_doc("Patient Visit", op_registration)
 	op.check_permission("read")
+	check_admit_permission()
 	if op.registration_category != "OP":
 		frappe.throw(_("Only an OP registration can be converted into an admission."))
 	# The client already hides "Admit Patient" once this OP visit has been

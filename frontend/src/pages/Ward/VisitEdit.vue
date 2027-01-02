@@ -147,7 +147,7 @@
 						v-model="doc.admission_status"
 						label="Admission Status"
 						:options="VISIT_OPTIONS.admission_status"
-						:readonly="!canWrite"
+						:readonly="!canWrite || !canChangeAdmissionStatus"
 					/>
 					<TextField
 						id="admission_date"
@@ -798,6 +798,14 @@ let ready = false;
 
 const isIP = computed(() => doc.value?.registration_category === "IP");
 const canWrite = computed(() => !!perms.value.write);
+// Which way Admission Status can move depends on where it is right now -
+// Discharged -> Admitted needs Admit permission, Admitted -> Discharged
+// needs Discharge permission (Hospital Workflow Settings).
+const canChangeAdmissionStatus = computed(() =>
+	original.value?.admission_status === "Discharged"
+		? session.hospital.can_admit
+		: session.hospital.can_discharge
+);
 const dirty = computed(() => !!doc.value && JSON.stringify(doc.value) !== snapshot.value);
 // Section chips: IP and OP visits show different sections.
 const sections = computed(() =>

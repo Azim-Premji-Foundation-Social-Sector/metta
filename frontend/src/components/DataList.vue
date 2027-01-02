@@ -4,28 +4,29 @@
   done on the server so large lists stay fast. With fill, the list takes the
   page's remaining height and only its rows scroll (heading row pinned). -->
 	<div class="flex flex-col gap-4" :class="fill && 'min-h-0 flex-1'">
-		<!-- Status tabs with counts (optional) -->
-		<div v-if="tabs.length" role="tablist" class="flex gap-1 border-b border-gray-200">
+		<!-- Status as KPI-style tiles (optional) - a count you read at a glance,
+		not a thin underlined tab you have to parse (user, 2027-01-01). -->
+		<div
+			v-if="tabs.length"
+			role="tablist"
+			class="grid grid-cols-2 gap-2 sm:grid-cols-4"
+		>
 			<button
 				v-for="(t, i) in tabs"
 				:key="t.label"
 				type="button"
 				role="tab"
 				:aria-selected="tab === i"
-				class="relative flex h-10 items-center gap-2 px-3 text-sm font-medium"
-				:class="tab === i ? 'text-brand-800' : 'text-gray-600 hover:text-gray-900'"
+				class="flex min-w-0 items-center justify-between gap-2 rounded-xl border px-4 py-2.5 text-left transition-colors"
+				:class="tileClasses(t.label, tab === i).tile"
 				@click="pickTab(i)"
 			>
-				{{ t.label }}
+				<span class="truncate text-[13px] font-bold">{{ t.label }}</span>
 				<span
-					class="rounded-full px-1.5 text-xs"
-					:class="tab === i ? 'bg-brand-700 text-white' : 'bg-gray-100 text-gray-700'"
+					class="shrink-0 rounded-full px-2 py-0.5 text-[12.5px] font-bold tabular-nums"
+					:class="tileClasses(t.label, tab === i).badge"
 					>{{ tabCounts[i] ?? "…" }}</span
 				>
-				<span
-					v-if="tab === i"
-					class="absolute inset-x-2 bottom-0 h-0.5 rounded-full bg-brand-700"
-				/>
 			</button>
 		</div>
 
@@ -371,7 +372,7 @@ import ColumnPicker from "@/components/ColumnPicker.vue";
 import StatusBadge from "@/components/StatusBadge.vue";
 import { getMeta, formatValue } from "@/data/meta";
 import { errorText } from "@/data/api";
-import { isKnownStatus } from "@/data/status";
+import { isKnownStatus, statusTheme } from "@/data/status";
 import AppDialog from "@/components/AppDialog.vue";
 import { formInfo, loadFormMenu } from "@/data/formMenu";
 import { postDownload } from "@/data/reports/export";
@@ -440,6 +441,51 @@ function pickTab(i) {
 	tab.value = i;
 }
 const tabCounts = ref([]);
+
+// Status tiles get the same colour a status means everywhere else in the
+// app (statusTheme) - "All" isn't a real status, so it falls through to
+// "gray" and keeps the plain brand-highlighted look instead of a colour.
+// "Draft" gets its own violet here (not amber) so it doesn't read as a
+// warning (user, 2027-01-01) - everywhere else (StatusBadge) still uses the
+// shared amber meaning, this is scoped to this one tile look.
+// Picked: active stays a light tint + a stronger border/ring, never a solid
+// colour block (user, 2027-01-01) - only the little count badge goes solid.
+const TILE_THEME = {
+	gray: {
+		idle: "border-gray-200 bg-white text-gray-700 hover:border-brand-300",
+		active: "border-brand-600 bg-brand-50 text-brand-800 ring-1 ring-brand-600",
+		badgeIdle: "bg-gray-100 text-gray-700",
+		badgeActive: "bg-brand-700 text-white",
+	},
+	violet: {
+		idle: "border-violet-200 bg-violet-50 text-violet-900 hover:border-violet-300",
+		active: "border-violet-600 bg-violet-100 text-violet-900 ring-1 ring-violet-600",
+		badgeIdle: "bg-violet-100 text-violet-900",
+		badgeActive: "bg-violet-600 text-white",
+	},
+	blue: {
+		idle: "border-blue-200 bg-blue-50 text-blue-900 hover:border-blue-300",
+		active: "border-blue-600 bg-blue-100 text-blue-900 ring-1 ring-blue-600",
+		badgeIdle: "bg-blue-100 text-blue-900",
+		badgeActive: "bg-blue-600 text-white",
+	},
+	red: {
+		idle: "border-red-200 bg-red-50 text-red-800 hover:border-red-300",
+		active: "border-red-600 bg-red-100 text-red-800 ring-1 ring-red-600",
+		badgeIdle: "bg-red-100 text-red-800",
+		badgeActive: "bg-red-600 text-white",
+	},
+	green: {
+		idle: "border-green-200 bg-green-50 text-green-800 hover:border-green-300",
+		active: "border-green-600 bg-green-100 text-green-800 ring-1 ring-green-600",
+		badgeIdle: "bg-green-100 text-green-800",
+		badgeActive: "bg-green-600 text-white",
+	},
+};
+function tileClasses(label, active) {
+	const theme = TILE_THEME[label === "Draft" ? "violet" : statusTheme(label)];
+	return { tile: active ? theme.active : theme.idle, badge: active ? theme.badgeActive : theme.badgeIdle };
+}
 const search = ref("");
 const quick = reactive({});
 const conditions = ref([]);

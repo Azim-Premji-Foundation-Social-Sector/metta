@@ -21,6 +21,19 @@
 					<LucideIcon name="printer" class="h-4 w-4" /> Print
 				</button>
 			</div>
+			<!-- Same who-did-what the printed report shows, so the doctor isn't
+			missing anything by reading it here instead of printing it. -->
+			<dl
+				v-if="metaPairs(t).length"
+				class="grid grid-cols-2 gap-x-6 gap-y-2 rounded-lg border border-gray-200 bg-gray-50 px-4 py-3 text-sm sm:grid-cols-3"
+			>
+				<div v-for="p in metaPairs(t)" :key="p.label">
+					<dt class="text-xs font-medium uppercase tracking-wide text-gray-500">
+						{{ p.label }}
+					</dt>
+					<dd class="font-medium text-gray-900">{{ p.value }}</dd>
+				</div>
+			</dl>
 			<div v-if="t.rows.length" class="overflow-x-auto rounded-lg border border-gray-200">
 				<table class="w-full min-w-[520px] text-sm">
 					<thead
@@ -90,6 +103,21 @@ const props = defineProps({ consultation: { type: String, required: true } });
 const emit = defineEmits(["loaded"]);
 const tests = ref(null);
 const error = ref("");
+
+// Same fields the printed report's reference section and signature lines
+// show - only the ones this test actually has, so nothing prints as "—".
+function metaPairs(t) {
+	return [
+		["Doctor", t.doctor],
+		["Department", t.department],
+		["Sample Collected By", t.collected_by],
+		["Tested By", t.result_entered_by],
+		["Verified By", t.verified_by],
+		["Reported By", t.reported_by],
+	]
+		.filter(([, value]) => value)
+		.map(([label, value]) => ({ label, value }));
+}
 
 async function print(name) {
 	try {

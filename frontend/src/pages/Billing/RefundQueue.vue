@@ -1,5 +1,5 @@
 <template>
-	<AppLayout title="Pending Refunds">
+	<AppLayout title="Pending Refunds" back-to="/section/billing" show-back>
 		<p v-if="error" class="mb-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800" role="alert">
 			{{ error }}
 		</p>

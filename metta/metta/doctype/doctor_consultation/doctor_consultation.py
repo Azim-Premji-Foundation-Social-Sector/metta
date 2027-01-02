@@ -317,8 +317,13 @@ def lab_result_summary(test):
 @frappe.whitelist()
 def get_consultation_lab_reports(consultation: str):
 	"""This consultation's tests for the doctor: status always, values only
-	once Reported - an unverified result must not reach the doctor."""
+	once Reported - an unverified result must not reach the doctor. Also the
+	same who-did-what the printed report shows (doctor, department, sample
+	collector, tested/verified/reported by), so the on-screen preview isn't
+	missing anything the PDF has.
+	"""
 	frappe.has_permission("Doctor Consultation", "read", doc=consultation, throw=True)
+	doctor = frappe.db.get_value("Doctor Consultation", consultation, "doctor")
 	tests = frappe.get_all(
 		"Diagnostic Test",
 		filters={"doctor_consultation": consultation},
@@ -332,10 +337,36 @@ def get_consultation_lab_reports(consultation: str):
 			"reported_on",
 			"verified_by",
 			"remarks",
+			"lab_test_template",
+			"lab_sample",
+			"sample_collected_on",
+			"result_entered_by",
+			"reported_by",
 		],
 		order_by="creation",
 	)
+	user_name_cache = {}
+
+	def user_name(user):
+		if not user:
+			return None
+		if user not in user_name_cache:
+			user_name_cache[user] = frappe.db.get_value("User", user, "full_name") or user
+		return user_name_cache[user]
+
 	for t in tests:
+		t["doctor"] = doctor
+		t["department"] = (
+			frappe.db.get_value("Lab Test Template", t.lab_test_template, "department")
+			if t.lab_test_template
+			else None
+		)
+		t["collected_by"] = user_name(
+			frappe.db.get_value("Lab Sample", t.lab_sample, "collected_by") if t.lab_sample else None
+		)
+		t["result_entered_by"] = user_name(t.result_entered_by)
+		t["verified_by"] = user_name(t.verified_by)
+		t["reported_by"] = user_name(t.reported_by)
 		t["rows"] = []
 		if t.status != "Reported":
 			t.result = None

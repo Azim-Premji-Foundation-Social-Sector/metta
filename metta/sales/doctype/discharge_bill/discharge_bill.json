@@ -37,6 +37,7 @@
    "description": "Auto-filled once the OP ID above has been admitted to IP - or type it directly if this is for an admission with no OP visit at all.",
    "fieldname": "ip_id",
    "fieldtype": "Link",
+   "in_list_view": 1,
    "label": "IP ID",
    "options": "Patient Visit",
    "reqd": 1
@@ -80,6 +81,7 @@
    "fetch_from": "ip_id.discharge_date",
    "fieldname": "discharge_date",
    "fieldtype": "Date",
+   "in_list_view": 1,
    "label": "Discharge Date",
    "read_only": 1
   },
@@ -104,6 +106,7 @@
   {
    "fieldname": "total_billed",
    "fieldtype": "Currency",
+   "in_list_view": 1,
    "label": "Total Billed",
    "precision": "2",
    "read_only": 1
@@ -163,7 +166,7 @@
  "index_web_pages_for_search": 1,
  "is_submittable": 1,
  "links": [],
- "modified": "2026-10-29 14:00:00.000000",
+ "modified": "2027-01-01 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Sales",
  "name": "Discharge Bill",

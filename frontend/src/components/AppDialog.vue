@@ -56,6 +56,6 @@ defineProps({
 	size: { type: String, default: "md" },
 });
 // Full class names written out so Tailwind keeps them in the build.
-const SIZES = { md: "max-w-lg", lg: "max-w-2xl", xl: "max-w-4xl" };
+const SIZES = { md: "max-w-lg", lg: "max-w-2xl", xl: "max-w-4xl", "2xl": "max-w-6xl" };
 defineEmits(["update:modelValue"]);
 </script>

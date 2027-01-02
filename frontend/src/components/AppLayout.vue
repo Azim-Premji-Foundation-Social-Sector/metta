@@ -7,7 +7,13 @@
 		<div class="flex min-h-0 flex-1">
 			<AppSidebar />
 			<div class="flex min-w-0 flex-1 flex-col overflow-hidden">
-				<PageHeader v-if="title" :title="title" :subtitle="subtitle" :back-to="backTo">
+				<PageHeader
+					v-if="title"
+					:title="title"
+					:subtitle="subtitle"
+					:back-to="backTo"
+					:force-back="showBack"
+				>
 					<template v-if="$slots.meta" #meta><slot name="meta" /></template>
 					<template #actions><slot name="actions" /></template>
 				</PageHeader>
@@ -39,6 +45,8 @@ defineProps({
 	backTo: { type: [String, Object], default: "" },
 	// Page of fixed bits (cards, filters) above one list that scrolls by itself.
 	fill: Boolean,
+	// See PageHeader's forceBack.
+	showBack: Boolean,
 });
 
 // Ctrl+S / Cmd+S presses the page's own Save button, so the shortcut runs
